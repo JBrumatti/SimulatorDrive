@@ -112,7 +112,7 @@ class SessionWebSocketTests(TestCase):
         with self.client.websocket_connect("/api/ws/pista/driver") as driver:
             self.assert_status(driver, driver=True, camera=False)
             driver.send_json({"type": "stop"})
-            self.assert_rejected(driver, "forbidden-message")
+            self.assert_rejected(driver, "invalid-message")
 
         with self.client.websocket_connect("/api/ws/pista/driver") as driver:
             self.assert_status(driver, driver=True, camera=False)

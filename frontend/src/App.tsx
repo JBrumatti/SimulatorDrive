@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { EmergencyStop } from "./components/EmergencyStop";
 import type { Connection } from "./components/ConnectionStatus";
+import { useTiltDrive } from "./hooks/useTiltDrive";
 import { CameraMode } from "./pages/CameraMode";
 import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
-import { parseServerMessage, type MotionAck, type Role, type RotationRate } from "./services/protocol";
+import { parseServerMessage, type ControlCommand, type MotionAck, type Role, type RotationRate } from "./services/protocol";
 import { connectSession } from "./services/websocket";
 
 interface Selection {
@@ -15,7 +17,7 @@ const ERROR_MESSAGES = new Map([
   ["invalid-session-id", "O identificador da sessão é inválido."],
   ["invalid-role", "O papel escolhido é inválido."],
   ["role-in-use", "O papel escolhido já está ocupado nesta sessão."],
-  ["invalid-message", "O servidor rejeitou uma leitura do giroscópio."],
+  ["invalid-message", "O servidor rejeitou uma mensagem do Driver."],
 ]);
 const thymioImage = new URL("./assets/thymio-wireless.webp", import.meta.url).href;
 
@@ -24,6 +26,7 @@ export function App() {
   const nextSeq = useRef(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [connection, setConnection] = useState<Connection>({ phase: "connecting" });
+  const tilt = useTiltDrive(sendControl);
   const [ack, setAck] = useState<(MotionAck & { at: number }) | null>(null);
 
   useEffect(() => () => {
@@ -46,9 +49,12 @@ export function App() {
       if (activeSocket.current !== socket || typeof data !== "string") return;
       const message = parseServerMessage(data);
       if (message?.type === "status") {
+        if (role === "driver") tilt.receiveStatus(message);
         setConnection({ phase: "connected", status: message });
       } else if (message?.type === "motion-ack" && role === "driver") {
         setAck({ ...message, at: performance.now() });
+      } else if (message?.type === "error" && message.recoverable) {
+        if (message.command === "arm") tilt.rejectArm();
       } else if (message?.type === "error") {
         setConnection({
           phase: "disconnected",
@@ -60,11 +66,20 @@ export function App() {
     socket.onclose = () => {
       if (activeSocket.current !== socket) return;
       activeSocket.current = null;
+      tilt.reset();
       setConnection((previous) => {
         if (previous.phase === "disconnected") return previous;
         return { phase: "disconnected", message: "A ligação ao servidor foi interrompida." };
       });
     };
+  }
+
+  function sendControl(command: ControlCommand): boolean {
+    const socket = activeSocket.current;
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    if (command.type === "drive" && socket.bufferedAmount > 0) return false;
+    socket.send(JSON.stringify(command));
+    return true;
   }
 
   function sendSample(rotationRate: RotationRate): number | null {
@@ -79,13 +94,16 @@ export function App() {
     const socket = activeSocket.current;
     activeSocket.current = null;
     socket?.close(1000);
+    tilt.reset();
     setSelection(null);
   }
 
   const session = selection && { sessionId: selection.sessionId, connection, onLeave: leave };
 
+  const showStop = selection?.role === "driver" && connection.phase === "connected";
+
   return (
-    <div className="app">
+    <div className={showStop ? "app has-stop" : "app"}>
       <header className="app-header">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true"><span /></span>
@@ -96,12 +114,13 @@ export function App() {
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
           ? <CameraMode {...session} />
-          : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample} />}
+          : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample} tilt={tilt} />}
         <figure className="robot-figure">
           <img src={thymioImage} alt="" width="1080" height="810" />
           <figcaption>Thymio Wireless</figcaption>
         </figure>
       </main>
+      {showStop && <EmergencyStop onStop={tilt.stop} />}
     </div>
   );
 }

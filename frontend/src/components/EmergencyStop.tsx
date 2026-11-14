@@ -1,2 +1,7 @@
-// Expor o STOP e refletir o estado de marcha confirmado pelo servidor.
-export {};
+export function EmergencyStop({ onStop }: { onStop: () => void }) {
+  return (
+    <div className="stop-bar">
+      <button type="button" className="stop-button" onClick={onStop}>STOP</button>
+    </div>
+  );
+}

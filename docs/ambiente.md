@@ -66,6 +66,8 @@ ngrok http http://127.0.0.1:8765
 
 Mantém os dois terminais ativos durante o teste e encerra o túnel com `Ctrl+C` quando terminares. Depois de alterações no frontend, volta a gerar a build.
 
+Para testar a marcha simulada pelo mesmo link, entra como **Driver**, desbloqueia a rotação do ecrã e segura o celular na horizontal. Toca em **Ativar inclinação**, **Calibrar neutro** e **Armar marcha**. Inclina o celular e observa os alvos das rodas. Toca em **STOP** e confirma que os dois alvos voltam a zero e a marcha fica desarmada. Repete no sentido de paisagem oposto com uma nova calibração. [Spec do controlo simulado](specs/03-controlo-simulado-inclinacao-stop.md).
+
 ## Execução prevista nos telemóveis
 
 ### Teste da ligação por HTTP na rede local

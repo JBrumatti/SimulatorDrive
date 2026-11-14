@@ -392,3 +392,30 @@ dd { min-width: 0; margin: 0; font-weight: 650; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.has-stop { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+
+.stop-bar {
+  position: fixed;
+  z-index: 10;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 0.55rem 1rem calc(0.55rem + env(safe-area-inset-bottom));
+  border-top: 1px solid #623340;
+  background: #17141f;
+}
+
+.stop-button {
+  width: min(22rem, 100%);
+  color: #fff;
+  background: #a8203d;
+}
+
+.stop-button:hover { background: #bf2949; }
+.wheel-targets, .tilt-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+.wheel-targets { margin: 0.75rem 0; font-size: 0.875rem; }
+.wheel-targets dd { font-variant-numeric: tabular-nums; }
+.gyro-diagnostic { margin-bottom: 1rem; }
+.gyro-diagnostic summary { cursor: pointer; }
+.gyro-diagnostic .motion-panel { margin: 0.6rem 0 0; }

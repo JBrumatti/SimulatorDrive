@@ -2,18 +2,26 @@ import type { RotationRate } from "./protocol";
 
 type MotionAccess = "granted" | "denied" | "secure-context-required" | "unsupported";
 
-export async function requestMotionAccess(): Promise<MotionAccess> {
-  if (!window.isSecureContext) return "secure-context-required";
-  if (!window.DeviceMotionEvent) return "unsupported";
+type PermissionEvent = {
+  requestPermission?: () => Promise<"granted" | "denied">;
+};
 
-  const motion = window.DeviceMotionEvent as typeof DeviceMotionEvent & {
-    requestPermission?: () => Promise<"granted" | "denied">;
-  };
+async function requestAccess(event: PermissionEvent | undefined): Promise<MotionAccess> {
+  if (!window.isSecureContext) return "secure-context-required";
+  if (!event) return "unsupported";
   try {
-    return await motion.requestPermission?.() ?? "granted";
+    return await event.requestPermission?.() ?? "granted";
   } catch {
     return "denied";
   }
+}
+
+export function requestMotionAccess(): Promise<MotionAccess> {
+  return requestAccess(window.DeviceMotionEvent as typeof DeviceMotionEvent & PermissionEvent);
+}
+
+export function requestTiltAccess(): Promise<MotionAccess> {
+  return requestAccess(window.DeviceOrientationEvent as typeof DeviceOrientationEvent & PermissionEvent);
 }
 
 function finiteRate(value: number | null): number | null {
