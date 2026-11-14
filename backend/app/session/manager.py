@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from uuid import uuid4
 
 from ..api.protocol import session_status
+from ..robot.controller import PhysicalController
 from ..robot.motors import wheel_targets
 from ..robot.simulated import SimulatedRobot
 
@@ -16,6 +17,7 @@ class Session:
     camera_streaming: bool = False
 
     robot: SimulatedRobot = field(default_factory=SimulatedRobot)
+    physical: PhysicalController | None = None
     stop_reason: str | None = None
     arm_id: str | None = None
     _latest_seq: int = -1
@@ -38,6 +40,8 @@ class Session:
             recipient.put_nowait(message)
 
     def arm(self) -> bool:
+        if self.physical is not None:
+            return self.physical.arm(self)
         self.expire_if_due()
         if self.arm_id is not None:
             return False
@@ -50,6 +54,8 @@ class Session:
         return True
 
     def drive(self, arm_id: str, seq: int, throttle: float, steering: float) -> bool:
+        if self.physical is not None:
+            return self.physical.drive(self, arm_id, seq, steering)
         self.expire_if_due()
         if self.arm_id != arm_id or seq <= self._latest_seq:
             return False
@@ -61,7 +67,9 @@ class Session:
             self.publish_status()
         return True
 
-    def stop(self, reason: str) -> None:
+    def stop(self, reason: str) -> bool:
+        if self.physical is not None:
+            return self.physical.stop(self, reason)
         if self._watchdog is not None:
             self._watchdog.cancel()
             self._watchdog = None
@@ -69,6 +77,7 @@ class Session:
         self.robot.set_targets(0, 0)
         self.stop_reason = reason
         self.publish_status()
+        return True
 
     def expire_if_due(self) -> None:
         if self.arm_id is not None and get_running_loop().time() >= self._deadline:
@@ -88,10 +97,14 @@ class Session:
             left=self.robot.left,
             right=self.robot.right,
             stop_reason=self.stop_reason,
+            physical_status=self.physical.status() if self.physical else None,
         )
+        arm_id = self.arm_id
+        if self.physical is not None and self.physical.owner is self:
+            arm_id = self.physical.arm_id
         for role, participant in self.participants.items():
-            if role == "driver" and self.arm_id is not None:
-                participant.put_nowait({**status, "armId": self.arm_id})
+            if role == "driver" and arm_id is not None:
+                participant.put_nowait({**status, "armId": arm_id})
             else:
                 participant.put_nowait(status)
 
@@ -101,11 +114,16 @@ class SessionManager:
 
     def __init__(self) -> None:
         self._sessions: dict[str, Session] = {}
+        self.physical: PhysicalController | None = None
+
+    def publish_status(self):
+        for session in self._sessions.values():
+            session.publish_status()
 
     def join(self, session_id: str, role: str) -> Session | None:
         session = self._sessions.get(session_id)
         if session is None:
-            session = Session()
+            session = Session(physical=self.physical)
             self._sessions[session_id] = session
         if role in session.participants:
             return None
@@ -128,7 +146,9 @@ class SessionManager:
         session.pair_id = None
         if role == "camera":
             session.camera_streaming = False
-        if role == "driver" and session.arm_id is not None:
+        if role == "driver" and (
+            session.arm_id is not None or (session.physical and session.physical.owner is session)
+        ):
             session.stop("driver-disconnected")
         elif session.participants:
             session.publish_status()

@@ -1,3 +1,71 @@
 <!DOCTYPE network>
-<!-- Reservado ao programa local de motores, temporizador e sensores IR. -->
-<network />
+<network>
+  <event name="sd_arm" size="3"/>
+  <event name="sd_drive" size="6"/>
+  <event name="sd_stop" size="3"/>
+  <event name="sd_probe" size="3"/>
+  <event name="sd_ack" size="8"/>
+  <node name="thymio-II"><![CDATA[
+var epoch = 0
+var last_epoch = 0
+var last_seq = -1
+var ticks = 0
+var channel_high = 0
+var channel_low = 0
+
+motor.left.target = 0
+motor.right.target = 0
+timer.period[0] = 10
+
+sub disarm
+  motor.left.target = 0
+  motor.right.target = 0
+  epoch = 0
+  ticks = 0
+
+onevent sd_arm
+  if event.args[0] == channel_high and event.args[1] == channel_low and
+     epoch == 0 and event.args[2] > last_epoch then
+    epoch = event.args[2]
+    last_epoch = epoch
+    last_seq = -1
+    ticks = 30
+    emit sd_ack [channel_high, channel_low, 1, epoch, 0, epoch, motor.left.target, motor.right.target]
+  end
+
+onevent sd_drive
+  if event.args[0] == channel_high and event.args[1] == channel_low and
+     epoch != 0 and event.args[2] == epoch and event.args[3] > last_seq and
+     event.args[4] >= 20 and event.args[4] <= 60 and
+     event.args[5] >= 20 and event.args[5] <= 60 then
+    last_seq = event.args[3]
+    motor.left.target = event.args[4]
+    motor.right.target = event.args[5]
+    ticks = 30
+    emit sd_ack [channel_high, channel_low, 2, epoch, last_seq, epoch, motor.left.target, motor.right.target]
+  end
+
+onevent sd_stop
+  if event.args[0] == channel_high and event.args[1] == channel_low then
+    if event.args[2] > last_epoch then
+      last_epoch = event.args[2]
+    end
+    callsub disarm
+    emit sd_ack [channel_high, channel_low, 3, event.args[2], 0, 0, 0, 0]
+  end
+
+onevent sd_probe
+  if event.args[0] == channel_high and event.args[1] == channel_low then
+    emit sd_ack [channel_high, channel_low, 4, event.args[2], 0, epoch, motor.left.target, motor.right.target]
+  end
+
+onevent timer0
+  if epoch != 0 then
+    ticks -= 1
+    if ticks <= 0 then
+      callsub disarm
+      emit sd_ack [channel_high, channel_low, 5, last_epoch, 0, 0, 0, 0]
+    end
+  end
+]]></node>
+</network>

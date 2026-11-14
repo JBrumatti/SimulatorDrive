@@ -2,8 +2,6 @@ import json
 import re
 from math import isfinite
 
-from ..config import ROBOT_MODE
-
 SESSION_ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 ROLES = ("driver", "camera")
 CLIENT_ROLES = {
@@ -81,6 +79,7 @@ def session_status(
     left: float,
     right: float,
     stop_reason: str | None,
+    physical_status: dict | None = None,
 ) -> dict[str, object]:
     return {
         "type": "status",
@@ -88,5 +87,5 @@ def session_status(
         "cameraConnected": camera_connected,
         "cameraStreaming": camera_streaming,
         "pairId": pair_id,
-        "robot": {"mode": ROBOT_MODE, "left": left, "right": right, "stopReason": stop_reason},
+        "robot": physical_status or {"mode": "simulated", "left": left, "right": right, "stopReason": stop_reason},
     }

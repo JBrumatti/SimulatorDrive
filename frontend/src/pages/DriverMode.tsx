@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
 import { MotionStatus, type MotionStatusProps } from "../components/MotionStatus";
 import { VideoPanel } from "../components/VideoPanel";
@@ -10,15 +11,29 @@ const STOP_REASONS = new Map([
   ["input-unavailable", "Inclinação indisponível"],
   ["watchdog-timeout", "Prazo de comando expirado"],
   ["driver-disconnected", "Driver desligado"],
+  ["thymio-link-lost", "Ligação ao Thymio perdida"],
+  ["sequence-limit", "Limite da sequência atingido"],
+  ["server-shutdown", "Servidor encerrado"],
 ]);
 
 function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["robot"] }) {
+  const [operatorToken, setOperatorToken] = useState("");
+  const physical = robot.mode === "thymio" ? robot : null;
   const stateLabel = {
     idle: robot.stopReason ? "Paragem confirmada" : "Desarmado",
     arming: "A aguardar autorização",
     armed: "Marcha armada",
     stopping: "A aguardar confirmação da paragem",
   }[tilt.phase];
+  const physicalLabel = physical && {
+    unavailable: "Robô indisponível",
+    unconfirmed: "Paragem sem confirmação",
+    idle: stateLabel,
+    arming: "A armar",
+    armed: tilt.phase === "armed" ? "Marcha armada" : "Robô em uso",
+    stopping: "A parar",
+  }[physical.phase];
+  const canArm = !physical || (physical.phase === "idle" && operatorToken.length >= 16);
 
   let instructions = "Ativa a inclinação com o celular na horizontal.";
   if (tilt.input === "on") {
@@ -38,12 +53,20 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
   return (
     <section className="motion-panel" aria-labelledby="tilt-title">
       <h2 id="tilt-title">Controlo por inclinação</h2>
-      <p role="status"><strong>{stateLabel}</strong></p>
+      <p role="status"><strong>{physicalLabel || stateLabel}</strong></p>
       <dl className="wheel-targets">
-        <div><dt>Roda esquerda</dt><dd>{robot.left.toFixed(2)}</dd></div>
-        <div><dt>Roda direita</dt><dd>{robot.right.toFixed(2)}</dd></div>
+        <div><dt>Roda esquerda</dt><dd>{robot.left?.toFixed(physical ? 0 : 2) ?? "—"}</dd></div>
+        <div><dt>Roda direita</dt><dd>{robot.right?.toFixed(physical ? 0 : 2) ?? "—"}</dd></div>
       </dl>
       {robot.stopReason && <p>Última paragem · {STOP_REASONS.get(robot.stopReason) ?? robot.stopReason}</p>}
+      {physical?.detail && <p role="status">{physical.detail}</p>}
+      {physical && (
+        <label>
+          Código do operador
+          <input type="password" value={operatorToken} onChange={(event) => setOperatorToken(event.target.value)}
+            autoComplete="off" spellCheck={false} />
+        </label>
+      )}
       <p role={tilt.error ? "alert" : undefined}>{tilt.error ?? instructions}</p>
       {tilt.input !== "on" ? (
         <button className="primary" type="button" onClick={tilt.activate} disabled={tilt.input === "requesting"}>
@@ -53,8 +76,8 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
         <div className="tilt-actions">
           <button className="secondary" type="button" onClick={tilt.calibrate}
             disabled={!tilt.hasReading || tilt.phase !== "idle"}>Calibrar neutro</button>
-          <button className="primary" type="button" onClick={tilt.arm}
-            disabled={!tilt.hasReading || !tilt.calibrated || !tilt.centered || tilt.phase !== "idle"}>
+          <button className="primary" type="button" onClick={() => { tilt.arm(physical ? operatorToken : undefined); }}
+            disabled={!canArm || !tilt.hasReading || !tilt.calibrated || !tilt.centered || tilt.phase !== "idle"}>
             Armar marcha
           </button>
         </div>

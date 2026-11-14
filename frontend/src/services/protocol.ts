@@ -9,13 +9,22 @@ export interface SessionStatus {
   cameraStreaming: boolean;
   pairId: string | null;
   armId?: string;
-  robot: { mode: "simulated"; left: number; right: number; stopReason: string | null };
+  robot:
+    | { mode: "simulated"; left: number; right: number; stopReason: string | null }
+    | {
+        mode: "thymio";
+        left: number | null;
+        right: number | null;
+        stopReason: string | null;
+        phase: "unavailable" | "unconfirmed" | "idle" | "arming" | "armed" | "stopping";
+        detail: string;
+      };
 }
 
 export type StopReason = "operator" | "input-unavailable";
 
 export type ControlCommand =
-  | { type: "arm"; control: "tilt" }
+  | { type: "arm"; control: "tilt"; operatorToken?: string }
   | { type: "drive"; armId: string; seq: number; throttle: number; steering: number }
   | { type: "stop"; reason: StopReason };
 
@@ -51,10 +60,16 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && (typeof message.pairId === "string" || message.pairId === null)
     && (message.armId === undefined || typeof message.armId === "string")
     && isRecord(robot)
-    && robot.mode === "simulated"
-    && typeof robot.left === "number"
-    && typeof robot.right === "number"
-    && (typeof robot.stopReason === "string" || robot.stopReason === null);
+    && (typeof robot.stopReason === "string" || robot.stopReason === null)
+    && (
+      (robot.mode === "simulated" && typeof robot.left === "number" && typeof robot.right === "number")
+      || (robot.mode === "thymio"
+        && (typeof robot.left === "number" || robot.left === null)
+        && (typeof robot.right === "number" || robot.right === null)
+        && typeof robot.phase === "string"
+        && ["idle", "arming", "armed", "stopping", "unconfirmed", "unavailable"].includes(robot.phase)
+        && typeof robot.detail === "string")
+    );
 }
 
 function parseSignal(message: Record<string, unknown>): Signal | null {

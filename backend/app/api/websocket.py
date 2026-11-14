@@ -1,5 +1,6 @@
 import logging
 from asyncio import Queue
+from hmac import compare_digest
 from time import monotonic
 
 from anyio import CancelScope, create_task_group
@@ -32,9 +33,25 @@ async def reject(websocket: WebSocket, code: str) -> None:
     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
 
 
-def handle_control(message: dict, session: Session, participant: Queue[dict[str, object]]) -> str | None:
+def handle_control(
+    message: dict, session: Session, participant: Queue[dict[str, object]], operator_token: str,
+    secure: bool,
+) -> str | None:
     kind = message["type"]
     if kind == "arm" and message.get("control") == "tilt":
+        if session.physical and not secure:
+            participant.put_nowait({
+                "type": "error", "code": "https-required", "recoverable": True, "command": "arm",
+            })
+            return None
+        token = message.get("operatorToken")
+        if session.physical and (
+            not isinstance(token, str) or not compare_digest(token.encode(errors="surrogatepass"), operator_token.encode())
+        ):
+            participant.put_nowait({
+                "type": "error", "code": "operator-unauthorized", "recoverable": True, "command": "arm",
+            })
+            return None
         accepted = session.arm()
     elif kind == "drive":
         drive = parse_drive(message)
@@ -42,8 +59,9 @@ def handle_control(message: dict, session: Session, participant: Queue[dict[str,
             return "invalid-message"
         accepted = session.drive(*drive)
     elif kind == "stop" and message.get("reason") in ("operator", "input-unavailable"):
-        session.stop(message["reason"])
-        return None
+        accepted = session.stop(message["reason"])
+        if accepted:
+            return None
     else:
         return "invalid-message"
 
@@ -72,7 +90,10 @@ async def receive_messages(
         if role not in CLIENT_ROLES.get(kind, ()):
             return "forbidden-message"
         if kind in ("arm", "drive", "stop"):
-            error = handle_control(message, session, participant)
+            error = handle_control(
+                message, session, participant, websocket.app.state.settings.operator_token,
+                secure=websocket.url.scheme == "wss",
+            )
             if error is not None:
                 return error
             continue

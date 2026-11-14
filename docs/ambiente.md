@@ -143,3 +143,29 @@ Correr o comando no terminal com o ambiente virtual e as variáveis exportadas. 
 ## Thymio Wireless
 
 Ligar o dongle, abrir o Thymio Suite e confirmar que o Thymio Device Manager reconhece o robô. Identificar o nó antes de preencher `SMARTDRIVE_TDM_NODE_ID`. Fechar os editores ou programas que tenham adquirido o nó, para que o backend o possa bloquear. O primeiro ensaio de motores é feito com as rodas levantadas. [Cliente TDM da EPFL](https://github.com/epfl-mobots/tdm-python)
+
+### Ensaio físico pelo dongle
+
+Confirma primeiro que o Thymio Wireless está disponível com `python -m tdmclient list --tdmaddr=127.0.0.1`. Deixa o Thymio Suite aberto e liberta o nó no Aseba Studio caso esteja ocupado. Prepara o certificado HTTPS local conforme os passos acima e instala as dependências de hardware no ambiente virtual. Mantém as rodas levantadas nos primeiros ensaios e usa a rede local para o teste físico.
+
+```bash
+source .venv/bin/activate
+python -m pip install -r backend/requirements-hardware.txt
+npm --prefix frontend run build
+export SMARTDRIVE_ROBOT_MODE=thymio
+export SMARTDRIVE_TDM_NODE_ID='<ID da listagem do tdmclient>'
+```
+
+Define `SMARTDRIVE_OPERATOR_TOKEN` com um código aleatório de pelo menos 16 caracteres numa variável de ambiente. Se o guardares no ficheiro `.env` local, exporta as variáveis com `set -a; source .env; set +a` antes de arrancar. Nunca guardes o código no repositório. Arranca o FastAPI com **um processo** e HTTPS direto. Evita expor a porta do TDM na rede pública. Substitui o IP de exemplo pelo IP local para o qual geraste o certificado.
+
+```bash
+python -m uvicorn app.main:app --app-dir backend --host 192.168.1.20 --port 8443 \
+  --ssl-certfile certs/smartdrive.pem --ssl-keyfile certs/smartdrive-key.pem
+```
+
+1. No celular, abre o endereço HTTPS local e entra como Driver. Confirma que a interface mostra **Thymio Wireless** e **Desarmado**.
+2. Desbloqueia a rotação, segura o celular em paisagem, ativa a inclinação e calibra o neutro. Introduz o código do operador e toca em **Armar marcha** com o celular imóvel. Confirma os alvos `40 / 40` e observa a rotação das rodas.
+3. Inclina para os dois lados e observa a diferença entre rodas. Volta ao neutro e toca em **STOP**. Confirma a paragem do robô e o retorno dos alvos a zero. Repete no sentido de paisagem oposto.
+4. Em novos ensaios, verifica a paragem ao fechar a app e ao retirar o dongle. Após uma perda do dongle, confirma a paragem visualmente. A interface volta a confirmar os alvos depois de restabelecer o canal. Mantém o robô suspenso durante todos estes testes.
+
+Se precisares de ajustar a velocidade base, define `SMARTDRIVE_THYMIO_BASE_SPEED` entre 40 e 55. O diferencial disponível diminui para respeitar o limite de 60 por roda. [Spec do ensaio físico](specs/04-integracao-thymio-dongle.md).

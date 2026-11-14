@@ -51,6 +51,17 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
 
   function receiveStatus(status: SessionStatus) {
     const state = drive.current;
+    if (status.robot.mode === "thymio") {
+      const { phase } = status.robot;
+      if (phase === "unconfirmed" || phase === "unavailable") {
+        transition({ phase: "idle" });
+        return;
+      }
+      if (state.phase === "stopping" && phase === "idle") {
+        transition({ phase: "idle" });
+        return;
+      }
+    }
     if (state.phase === "arming" && status.armId) {
       transition({ phase: "armed", armId: status.armId, seq: 0 });
     } else if (state.phase === "armed" && !status.armId) {
@@ -64,19 +75,27 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     }
   }
 
-  function rejectArm() {
+  function rejectArm(code: string) {
     if (drive.current.phase === "arming") {
       transition({ phase: "idle" });
-      setError("O servidor recusou a autorização de marcha.");
+      const messages: Record<string, string> = {
+        "operator-unauthorized": "O código do operador é inválido.",
+        "https-required": "Abre a app por HTTPS para armar o Thymio.",
+      };
+      setError(messages[code] ?? "O servidor recusou a autorização de marcha.");
     }
     if (drive.current.phase === "stopping") drive.current.awaitingArm = false;
+  }
+
+  function rejectStop() {
+    if (drive.current.phase === "stopping") transition({ phase: "idle" });
   }
 
   function requestStop(reason: StopReason) {
     const state = drive.current;
     if (state.phase === "stopping") return;
     transition({ phase: "stopping", reason, awaitingArm: state.phase === "arming" });
-    send({ type: "stop", reason });
+    if (!send({ type: "stop", reason })) transition({ phase: "idle" });
   }
 
   function loseInput(clearCalibration = false) {
@@ -170,19 +189,19 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     setCentered(true);
   }
 
-  function arm() {
+  function arm(operatorToken?: string) {
     const sample = freshReading();
     if (!sample || !neutral.current || drive.current.phase !== "idle") return;
     setError(null);
     const axes = tiltAxes(sample, neutral.current);
-    if (axes?.throttle === 0 && axes.steering === 0 && send({ type: "arm", control: "tilt" })) {
+    if (axes?.throttle === 0 && axes.steering === 0 && send({ type: "arm", control: "tilt", operatorToken })) {
       transition({ phase: "arming" });
     }
   }
 
   return {
     phase, input, error, hasReading, calibrated, centered,
-    activate, calibrate, arm, stop: () => requestStop("operator"), reset, receiveStatus, rejectArm,
+    activate, calibrate, arm, stop: () => requestStop("operator"), reset, receiveStatus, rejectArm, rejectStop,
   };
 }
 

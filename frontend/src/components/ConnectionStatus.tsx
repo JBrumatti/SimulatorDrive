@@ -57,7 +57,7 @@ export function ConnectionStatus({ sessionId, role, connection, onLeave, childre
         </div>
         <div>
           <dt>Modo do robô</dt>
-          <dd>{status?.robot.mode === "simulated" ? "Simulado" : "—"}</dd>
+          <dd>{status?.robot.mode === "thymio" ? "Thymio Wireless" : status ? "Simulado" : "—"}</dd>
         </div>
       </dl>
       {connection.phase === "disconnected" && (

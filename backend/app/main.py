@@ -1,13 +1,37 @@
+from asyncio import create_task
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from .api import health, websocket
+from .config import Settings
+from .robot.controller import PhysicalController
 from .session.manager import SessionManager
 
-app = FastAPI(title="Thymio SmartDrive")
-app.state.sessions = SessionManager()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = Settings.from_env()
+    app.state.settings = settings
+    manager = app.state.sessions = SessionManager()
+    if settings.robot_mode == "simulated":
+        yield
+        return
+
+    controller = manager.physical = PhysicalController(
+        settings.node_id, settings.base_speed, manager.publish_status,
+    )
+    worker = create_task(controller.run())
+    try:
+        yield
+    finally:
+        controller.close()
+        await worker
+
+
+app = FastAPI(title="Thymio SmartDrive", lifespan=lifespan)
 app.include_router(health.router, prefix="/api")
 app.include_router(websocket.router, prefix="/api")
 

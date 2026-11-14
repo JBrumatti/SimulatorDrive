@@ -109,7 +109,8 @@ export function App() {
       } else if (message?.type === "motion-ack" && role === "driver") {
         setAck({ ...message, at: performance.now() });
       } else if (message?.type === "error" && message.recoverable) {
-        if (message.command === "arm") tilt.rejectArm();
+        if (message.command === "arm") tilt.rejectArm(message.code);
+        if (message.command === "stop") tilt.rejectStop();
       } else if (message?.type === "error") {
         clearSessionVideo();
         setConnection({
@@ -169,7 +170,6 @@ export function App() {
           <span className="brand-mark" aria-hidden="true"><span /></span>
           <span>Thymio <strong>SmartDrive</strong></span>
         </div>
-        {!selection && <span className="mode-tag">Modo simulado</span>}
       </header>
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
