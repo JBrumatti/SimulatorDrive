@@ -1,4 +1,15 @@
+/// <reference types="vite/client" />
 import type { Signal } from "./protocol";
+
+export type VideoFailure = "network" | "signaling" | "unsupported";
+
+const CONNECTION_TIMEOUT_MS = 15_000;
+
+export const VIDEO_FAILURE_MESSAGES: Record<VideoFailure, string> = {
+  network: "Os dispositivos não conseguiram ligar-se por vídeo. Liga ambos à mesma rede Wi-Fi e volta a ativar a câmara.",
+  signaling: "A negociação do vídeo falhou. Confirma a ligação ao servidor nos dois dispositivos e volta a ativar a câmara.",
+  unsupported: "Não foi possível iniciar o WebRTC neste navegador. Verifica o navegador e a configuração de vídeo.",
+};
 
 export function createVideoPeer({
   pairId, localStream, send, onStream, onFailure,
@@ -7,10 +18,12 @@ export function createVideoPeer({
   localStream: MediaStream | null;
   send: (signal: Signal) => void;
   onStream: (stream: MediaStream) => void;
-  onFailure: () => void;
+  onFailure: (reason: VideoFailure) => void;
 }) {
-  const peer = new RTCPeerConnection();
+  const stunUrl = import.meta.env.VITE_SMARTDRIVE_STUN_URL?.trim();
+  const peer = new RTCPeerConnection({ iceServers: stunUrl ? [{ urls: stunUrl }] : [] });
   let closed = false;
+  let connectionTimeout: number;
   let localDescriptionSent = false;
   const outgoingCandidates: RTCIceCandidateInit[] = [];
   const incomingCandidates: RTCIceCandidateInit[] = [];
@@ -18,18 +31,20 @@ export function createVideoPeer({
   function close() {
     if (closed) return;
     closed = true;
+    window.clearTimeout(connectionTimeout);
     peer.onicecandidate = null;
     peer.onconnectionstatechange = null;
+    peer.oniceconnectionstatechange = null;
     peer.ontrack = null;
     peer.close();
     outgoingCandidates.length = 0;
     incomingCandidates.length = 0;
   }
 
-  function fail() {
+  function fail(reason: VideoFailure) {
     if (closed) return;
     close();
-    onFailure();
+    onFailure(reason);
   }
 
   function sendCandidate(candidate: RTCIceCandidateInit) {
@@ -72,9 +87,18 @@ export function createVideoPeer({
     if (localDescriptionSent) sendCandidate(data);
     else outgoingCandidates.push(data);
   };
-  peer.onconnectionstatechange = () => {
-    if (peer.connectionState === "failed") fail();
-  };
+  function checkConnection() {
+    if (peer.connectionState === "failed" || peer.iceConnectionState === "failed") {
+      fail("network");
+    } else if (peer.connectionState === "connected") {
+      window.clearTimeout(connectionTimeout);
+    }
+  }
+  peer.oniceconnectionstatechange = checkConnection;
+  peer.onconnectionstatechange = checkConnection;
+  connectionTimeout = window.setTimeout(() => {
+    fail(peer.remoteDescription ? "network" : "signaling");
+  }, CONNECTION_TIMEOUT_MS);
   peer.ontrack = ({ track, streams }) => {
     if (!closed && track.kind === "video") onStream(streams[0] ?? new MediaStream([track]));
   };
@@ -84,12 +108,16 @@ export function createVideoPeer({
     await sendDescription(await peer.createOffer());
   }
 
-  let pending = localStream ? offer(localStream).catch(fail) : Promise.resolve();
+  function negotiationFailed() {
+    fail("signaling");
+  }
+
+  let pending = localStream ? offer(localStream).catch(negotiationFailed) : Promise.resolve();
   return {
     pairId,
     close,
     receive(signal: Signal) {
-      if (!closed && signal.pairId === pairId) pending = pending.then(() => apply(signal)).catch(fail);
+      if (!closed && signal.pairId === pairId) pending = pending.then(() => apply(signal)).catch(negotiationFailed);
     },
   };
 }

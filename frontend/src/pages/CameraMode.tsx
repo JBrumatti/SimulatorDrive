@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
+import { VIDEO_FAILURE_MESSAGES, type VideoFailure } from "../services/webrtc";
 
-function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFailed }: {
+function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFailure }: {
   changeCamera: (stream: MediaStream | null) => boolean;
   driverConnected: boolean;
   cameraStreaming: boolean;
-  videoFailed: boolean;
+  videoFailure: VideoFailure | null;
 }) {
   const preview = useRef<HTMLVideoElement>(null);
   const capture = useRef<MediaStream | null>(null);
@@ -86,7 +87,7 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
       {stream && <video ref={preview} autoPlay muted playsInline aria-label="Pré-visualização da câmara" />}
       {stream && <p role="status">{driverConnected ? "Câmara ativa" : "À espera do Driver"}</p>}
       {error && <p role="alert">{error}</p>}
-      {videoFailed && <p role="alert">A ligação de vídeo falhou. Desativa e volta a ativar a câmara.</p>}
+      {videoFailure && <p role="alert">{VIDEO_FAILURE_MESSAGES[videoFailure]}</p>}
       <button className="primary" type="button" disabled={requesting || !!stream !== cameraStreaming}
         onClick={stream ? stopCamera : startCamera}>
         {stream ? "Desativar câmara" : requesting ? "A pedir acesso à câmara…" : "Ativar câmara"}
@@ -95,14 +96,14 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
   );
 }
 
-export function CameraMode({ changeCamera, videoFailed, ...session }: SessionViewProps & {
+export function CameraMode({ changeCamera, videoFailure, ...session }: SessionViewProps & {
   changeCamera: (stream: MediaStream | null) => boolean;
-  videoFailed: boolean;
+  videoFailure: VideoFailure | null;
 }) {
   return (
     <ConnectionStatus {...session} role="camera">
       {session.connection.phase === "connected" && (
-        <CameraCapture changeCamera={changeCamera} videoFailed={videoFailed}
+        <CameraCapture changeCamera={changeCamera} videoFailure={videoFailure}
           driverConnected={session.connection.status.driverConnected}
           cameraStreaming={session.connection.status.cameraStreaming} />
       )}

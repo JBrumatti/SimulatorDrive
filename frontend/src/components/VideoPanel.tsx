@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { VIDEO_FAILURE_MESSAGES, type VideoFailure } from "../services/webrtc";
 
 const FRAME_TIMEOUT_MS = 2000;
 
@@ -67,17 +68,17 @@ function RemoteVideo({ stream }: { stream: MediaStream }) {
   );
 }
 
-export function VideoPanel({ stream, cameraStreaming, videoFailed }: {
+export function VideoPanel({ stream, cameraStreaming, videoFailure }: {
   stream: MediaStream | null;
   cameraStreaming: boolean;
-  videoFailed: boolean;
+  videoFailure: VideoFailure | null;
 }) {
   return (
     <section className="video-panel" aria-label="Vídeo do Driver">
       {stream ? <RemoteVideo key={stream.id} stream={stream} /> : (
-        <p role="status">{cameraStreaming && !videoFailed ? "A ligar vídeo" : "Vídeo indisponível"}</p>
+        <p role="status">{cameraStreaming && !videoFailure ? "A ligar vídeo" : "Vídeo indisponível"}</p>
       )}
-      {videoFailed && <p role="alert">A ligação de vídeo falhou. Reativa a câmara para voltar a ligar.</p>}
+      {videoFailure && <p role="alert">{VIDEO_FAILURE_MESSAGES[videoFailure]}</p>}
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { MotionStatus, type MotionStatusProps } from "../components/MotionStatus
 import { VideoPanel } from "../components/VideoPanel";
 import type { TiltDrive } from "../hooks/useTiltDrive";
 import type { SessionStatus } from "../services/protocol";
+import type { VideoFailure } from "../services/webrtc";
 
 const STOP_REASONS = new Map([
   ["operator", "STOP acionado pelo Driver"],
@@ -62,14 +63,14 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
   );
 }
 
-export function DriverMode({ acknowledgment, sendSample, tilt, stream, videoFailed, ...session }:
-  SessionViewProps & MotionStatusProps & { tilt: TiltDrive; stream: MediaStream | null; videoFailed: boolean }) {
+export function DriverMode({ acknowledgment, sendSample, tilt, stream, videoFailure, ...session }:
+  SessionViewProps & MotionStatusProps & { tilt: TiltDrive; stream: MediaStream | null; videoFailure: VideoFailure | null }) {
   return (
     <ConnectionStatus {...session} role="driver">
       {session.connection.phase === "connected" && (
         <>
           <VideoPanel stream={stream} cameraStreaming={session.connection.status.cameraStreaming}
-            videoFailed={videoFailed} />
+            videoFailure={videoFailure} />
           <TiltControls tilt={tilt} robot={session.connection.status.robot} />
           <details className="gyro-diagnostic">
             <summary>Diagnóstico do giroscópio</summary>

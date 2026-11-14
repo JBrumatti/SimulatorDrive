@@ -7,7 +7,7 @@ import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
 import { parseServerMessage, type ControlCommand, type MotionAck, type Role, type RotationRate } from "./services/protocol";
 import { connectSession } from "./services/websocket";
-import { createVideoPeer } from "./services/webrtc";
+import { createVideoPeer, type VideoFailure } from "./services/webrtc";
 
 interface Selection {
   sessionId: string;
@@ -27,7 +27,7 @@ export function App() {
   const videoPeer = useRef<ReturnType<typeof createVideoPeer> | null>(null);
   const localStream = useRef<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
-  const [videoFailed, setVideoFailed] = useState(false);
+  const [videoFailure, setVideoFailure] = useState<VideoFailure | null>(null);
   const nextSeq = useRef(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [connection, setConnection] = useState<Connection>({ phase: "connecting" });
@@ -46,7 +46,7 @@ export function App() {
     videoPeer.current?.close();
     videoPeer.current = null;
     setRemoteStream(null);
-    setVideoFailed(false);
+    setVideoFailure(null);
   }
 
   function clearSessionVideo() {
@@ -96,13 +96,13 @@ export function App() {
                   }
                 },
                 onStream: setRemoteStream,
-                onFailure: () => {
+                onFailure: (reason) => {
                   setRemoteStream(null);
-                  setVideoFailed(true);
+                  setVideoFailure(reason);
                 },
               });
             } catch {
-              setVideoFailed(true);
+              setVideoFailure("unsupported");
             }
           }
         }
@@ -173,9 +173,9 @@ export function App() {
       </header>
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
-          ? <CameraMode {...session} changeCamera={changeCamera} videoFailed={videoFailed} />
+          ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure} />
           : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample}
-              tilt={tilt} stream={remoteStream} videoFailed={videoFailed} />}
+              tilt={tilt} stream={remoteStream} videoFailure={videoFailure} />}
         <figure className="robot-figure">
           <img src={thymioImage} alt="" width="1080" height="810" />
           <figcaption>Thymio Wireless</figcaption>
