@@ -6,7 +6,8 @@ from anyio import CancelScope, create_task_group
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
 from ..session.manager import SessionManager
-from .protocol import ROLES, SESSION_ID_PATTERN, decode_client_message, parse_motion_sample
+from ..video.signaling import parse_signal
+from .protocol import CLIENT_ROLES, ROLES, SESSION_ID_PATTERN, decode_client_message, parse_motion_sample
 
 router = APIRouter()
 logger = logging.getLogger("uvicorn.error").getChild("motion")
@@ -30,7 +31,8 @@ async def reject(websocket: WebSocket, code: str) -> None:
 
 
 async def receive_messages(
-    websocket: WebSocket, session_id: str, role: str, participant: Queue[dict[str, object]]
+    websocket: WebSocket, session_id: str, role: str,
+    participant: Queue[dict[str, object]], manager: SessionManager,
 ) -> str | None:
     received = 0
     latest_seq = -1
@@ -44,8 +46,21 @@ async def receive_messages(
         message = decode_client_message(frame.get("text"))
         if message is None:
             return "invalid-message"
-        if role != "driver" or message["type"] != "motion-sample":
+        kind = message["type"]
+        if role not in CLIENT_ROLES.get(kind, ()):
             return "forbidden-message"
+        if kind == "camera-status":
+            streaming = message.get("streaming")
+            if not isinstance(streaming, bool):
+                return "invalid-message"
+            manager.set_camera_streaming(session_id, streaming)
+            continue
+        if kind != "motion-sample":
+            signal = parse_signal(message)
+            if signal is None:
+                return "invalid-message"
+            manager.relay_signal(session_id, role, signal)
+            continue
 
         sample = parse_motion_sample(message)
         if sample is None or sample[0] <= latest_seq:
@@ -84,7 +99,7 @@ async def session_websocket(websocket: WebSocket, session_id: str, role: str) ->
         try:
             async with create_task_group() as tasks:
                 tasks.start_soon(send_messages, websocket, participant, tasks.cancel_scope)
-                error = await receive_messages(websocket, session_id, role, participant)
+                error = await receive_messages(websocket, session_id, role, participant, manager)
                 tasks.cancel_scope.cancel()
         finally:
             manager.leave(session_id, role, participant)

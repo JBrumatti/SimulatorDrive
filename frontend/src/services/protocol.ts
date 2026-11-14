@@ -24,6 +24,10 @@ export interface MotionAck {
   received: number;
 }
 
+export type Signal =
+  | { type: "offer" | "answer"; pairId: string; sdp: string }
+  | { type: "ice-candidate"; pairId: string; candidate: RTCIceCandidateInit };
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -42,7 +46,24 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && (typeof robot.stopReason === "string" || robot.stopReason === null);
 }
 
-export function parseServerMessage(data: string): SessionStatus | SessionError | MotionAck | null {
+function parseSignal(message: Record<string, unknown>): Signal | null {
+  const { type, pairId, sdp, candidate } = message;
+  if (typeof pairId !== "string" || !pairId) return null;
+  if ((type === "offer" || type === "answer") && typeof sdp === "string" && sdp) {
+    return { type, pairId, sdp };
+  }
+  if (type !== "ice-candidate" || !isRecord(candidate)) return null;
+  const { candidate: value, sdpMid, sdpMLineIndex, usernameFragment } = candidate;
+  if (typeof value !== "string"
+    || (sdpMid != null && typeof sdpMid !== "string")
+    || (sdpMLineIndex != null && (typeof sdpMLineIndex !== "number"
+      || !Number.isInteger(sdpMLineIndex) || sdpMLineIndex < 0 || sdpMLineIndex > 65535))
+    || (sdpMid == null && sdpMLineIndex == null)
+    || (usernameFragment != null && typeof usernameFragment !== "string")) return null;
+  return { type, pairId, candidate: { candidate: value, sdpMid, sdpMLineIndex, usernameFragment } };
+}
+
+export function parseServerMessage(data: string): SessionStatus | SessionError | MotionAck | Signal | null {
   try {
     const message: unknown = JSON.parse(data);
     if (!isRecord(message)) return null;
@@ -55,6 +76,7 @@ export function parseServerMessage(data: string): SessionStatus | SessionError |
     if (message.type === "error" && typeof message.code === "string") {
       return { type: "error", code: message.code };
     }
+    return parseSignal(message);
   } catch {
     return null;
   }

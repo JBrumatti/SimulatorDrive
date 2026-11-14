@@ -14,7 +14,7 @@ class SessionWebSocketTests(TestCase):
         self.addCleanup(stack.close)
         self.client = stack.enter_context(TestClient(app))
 
-    def assert_status(self, socket, *, driver, camera):
+    def assert_status(self, socket, *, driver, camera, streaming=False):
         message = socket.receive_json()
         pair_id = message["pairId"]
         self.assertEqual(
@@ -23,7 +23,7 @@ class SessionWebSocketTests(TestCase):
                 "type": "status",
                 "driverConnected": driver,
                 "cameraConnected": camera,
-                "cameraStreaming": False,
+                "cameraStreaming": streaming,
                 "pairId": pair_id,
                 "robot": {"mode": "simulated", "left": 0, "right": 0, "stopReason": None},
             },
@@ -169,3 +169,78 @@ class SessionWebSocketTests(TestCase):
             self.assertEqual(driver.receive_json()["received"], 1)
             driver.send_json(sample)
             self.assert_rejected(driver, "invalid-message")
+
+    def test_video_signaling_and_motion_share_the_session(self):
+        with (
+            self.client.websocket_connect("/api/ws/video/camera") as camera,
+            self.client.websocket_connect("/api/ws/outro/driver") as other_driver,
+        ):
+            self.assert_status(camera, driver=False, camera=True)
+            self.assert_status(other_driver, driver=True, camera=False)
+            camera.send_json({"type": "camera-status", "streaming": True})
+            self.assert_status(camera, driver=False, camera=True, streaming=True)
+
+            with self.client.websocket_connect("/api/ws/video/driver") as driver:
+                pair_id = self.assert_status(driver, driver=True, camera=True, streaming=True)
+                self.assertEqual(self.assert_status(camera, driver=True, camera=True, streaming=True), pair_id)
+                offer = {"type": "offer", "pairId": pair_id, "sdp": "v=0\r\n" + "a=test\r\n" * 200}
+                camera.send_json(offer)
+                self.assertEqual(driver.receive_json(), offer)
+                answer = {"type": "answer", "pairId": pair_id, "sdp": "v=0\r\n"}
+                driver.send_json(answer)
+                self.assertEqual(camera.receive_json(), answer)
+                ice = {
+                    "type": "ice-candidate", "pairId": pair_id,
+                    "candidate": {
+                        "candidate": "candidate:test", "sdpMid": "0",
+                        "sdpMLineIndex": 0, "usernameFragment": None,
+                    },
+                }
+                driver.send_json(ice)
+                self.assertEqual(camera.receive_json(), ice)
+                camera.send_json(ice)
+                self.assertEqual(driver.receive_json(), ice)
+
+                sample = {
+                    "type": "motion-sample", "seq": 0,
+                    "rotationRate": {"alpha": 1, "beta": 2, "gamma": 3},
+                }
+                for socket in (driver, other_driver):
+                    socket.send_json(sample)
+                    self.assertEqual(socket.receive_json(), {"type": "motion-ack", "seq": 0, "received": 1})
+
+                camera.send_json({"type": "camera-status", "streaming": False})
+                next_pair = self.assert_status(driver, driver=True, camera=True)
+                self.assertNotEqual(next_pair, pair_id)
+                self.assertEqual(self.assert_status(camera, driver=True, camera=True), next_pair)
+                camera.send_json({**offer, "pairId": next_pair})  # Capture is off.
+                camera.send_json({"type": "camera-status", "streaming": True})
+                self.assertEqual(self.assert_status(driver, driver=True, camera=True, streaming=True), next_pair)
+                self.assert_status(camera, driver=True, camera=True, streaming=True)
+                camera.send_json(offer)  # The previous negotiation is stale.
+                next_offer = {**offer, "pairId": next_pair}
+                camera.send_json(next_offer)
+                self.assertEqual(driver.receive_json(), next_offer)
+
+            self.assert_status(camera, driver=False, camera=True, streaming=True)
+            with self.client.websocket_connect("/api/ws/video/driver") as driver:
+                rejoined_pair = self.assert_status(driver, driver=True, camera=True, streaming=True)
+                self.assertNotEqual(rejoined_pair, next_pair)
+                self.assertEqual(self.assert_status(camera, driver=True, camera=True, streaming=True), rejoined_pair)
+
+    def test_invalid_signaling_is_rejected(self):
+        cases = (
+            ("driver", {"type": "offer", "pairId": "id", "sdp": "v=0"}, "forbidden-message"),
+            ("driver", {"type": "camera-status", "streaming": True}, "forbidden-message"),
+            ("camera", {"type": "camera-status", "streaming": 1}, "invalid-message"),
+            ("camera", {"type": "offer", "pairId": "id", "sdp": " "}, "invalid-message"),
+            ("camera", {"type": "offer", "pairId": "id", "sdp": "a" * 65536}, "invalid-message"),
+            ("camera", {"type": "ice-candidate", "pairId": "id", "candidate": {}}, "invalid-message"),
+        )
+        for role, message, error in cases:
+            with self.subTest(role=role, kind=message["type"]), self.client.websocket_connect(
+                f"/api/ws/video/{role}"
+            ) as source:
+                self.assert_status(source, driver=role == "driver", camera=role == "camera")
+                source.send_json(message)
+                self.assert_rejected(source, error)

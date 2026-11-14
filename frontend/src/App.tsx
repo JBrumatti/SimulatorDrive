@@ -5,6 +5,7 @@ import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
 import { parseServerMessage, type MotionAck, type Role, type RotationRate } from "./services/protocol";
 import { connectSession } from "./services/websocket";
+import { createVideoPeer } from "./services/webrtc";
 
 interface Selection {
   sessionId: string;
@@ -15,12 +16,16 @@ const ERROR_MESSAGES = new Map([
   ["invalid-session-id", "O identificador da sessão é inválido."],
   ["invalid-role", "O papel escolhido é inválido."],
   ["role-in-use", "O papel escolhido já está ocupado nesta sessão."],
-  ["invalid-message", "O servidor rejeitou uma leitura do giroscópio."],
+  ["invalid-message", "O servidor rejeitou uma mensagem da sessão."],
 ]);
 const thymioImage = new URL("./assets/thymio-wireless.webp", import.meta.url).href;
 
 export function App() {
   const activeSocket = useRef<WebSocket | null>(null);
+  const videoPeer = useRef<ReturnType<typeof createVideoPeer> | null>(null);
+  const localStream = useRef<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
   const nextSeq = useRef(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [connection, setConnection] = useState<Connection>({ phase: "connecting" });
@@ -30,7 +35,31 @@ export function App() {
     const socket = activeSocket.current;
     activeSocket.current = null;
     socket?.close(1000);
+    videoPeer.current?.close();
+    localStream.current?.getTracks().forEach((track) => track.stop());
   }, []);
+
+  function clearVideoPeer() {
+    videoPeer.current?.close();
+    videoPeer.current = null;
+    setRemoteStream(null);
+    setVideoFailed(false);
+  }
+
+  function clearSessionVideo() {
+    clearVideoPeer();
+    localStream.current?.getTracks().forEach((track) => track.stop());
+    localStream.current = null;
+  }
+
+  function changeCamera(stream: MediaStream | null) {
+    const socket = activeSocket.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    localStream.current = stream;
+    if (!stream) clearVideoPeer();
+    socket.send(JSON.stringify({ type: "camera-status", streaming: stream !== null }));
+    return true;
+  }
 
   function join(sessionId: string, role: Role) {
     if (activeSocket.current) return;
@@ -47,19 +76,49 @@ export function App() {
       const message = parseServerMessage(data);
       if (message?.type === "status") {
         setConnection({ phase: "connected", status: message });
+        const stream = localStream.current;
+        const pairId = message.cameraStreaming
+          && (role === "driver" || stream) ? message.pairId : null;
+        if ((videoPeer.current?.pairId ?? null) !== pairId) {
+          clearVideoPeer();
+          if (pairId) {
+            try {
+              videoPeer.current = createVideoPeer({
+                pairId,
+                localStream: stream,
+                send: (signal) => {
+                  if (activeSocket.current === socket && socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify(signal));
+                  }
+                },
+                onStream: setRemoteStream,
+                onFailure: () => {
+                  setRemoteStream(null);
+                  setVideoFailed(true);
+                },
+              });
+            } catch {
+              setVideoFailed(true);
+            }
+          }
+        }
       } else if (message?.type === "motion-ack" && role === "driver") {
         setAck({ ...message, at: performance.now() });
       } else if (message?.type === "error") {
+        clearSessionVideo();
         setConnection({
           phase: "disconnected",
           message: ERROR_MESSAGES.get(message.code) ?? "O servidor recusou a ligação.",
         });
+      } else if (message?.type === "offer" || message?.type === "answer" || message?.type === "ice-candidate") {
+        videoPeer.current?.receive(message);
       }
     };
 
     socket.onclose = () => {
       if (activeSocket.current !== socket) return;
       activeSocket.current = null;
+      clearSessionVideo();
       setConnection((previous) => {
         if (previous.phase === "disconnected") return previous;
         return { phase: "disconnected", message: "A ligação ao servidor foi interrompida." };
@@ -79,6 +138,7 @@ export function App() {
     const socket = activeSocket.current;
     activeSocket.current = null;
     socket?.close(1000);
+    clearSessionVideo();
     setSelection(null);
   }
 
@@ -95,8 +155,9 @@ export function App() {
       </header>
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
-          ? <CameraMode {...session} />
-          : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample} />}
+          ? <CameraMode {...session} changeCamera={changeCamera} videoFailed={videoFailed} />
+          : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample}
+              stream={remoteStream} videoFailed={videoFailed} />}
         <figure className="robot-figure">
           <img src={thymioImage} alt="" width="1080" height="810" />
           <figcaption>Thymio Wireless</figcaption>

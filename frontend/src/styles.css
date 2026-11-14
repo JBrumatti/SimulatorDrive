@@ -351,7 +351,7 @@ dd { min-width: 0; margin: 0; font-weight: 650; overflow-wrap: anywhere; }
 .status.connected .indicator { background: var(--success); }
 .status.connecting .indicator { background: #f7d591; }
 
-.motion-panel {
+.motion-panel, .video-panel {
   min-width: 0;
   margin: 0 0 1rem;
   padding: 0.85rem;
@@ -361,10 +361,19 @@ dd { min-width: 0; margin: 0; font-weight: 650; overflow-wrap: anywhere; }
 }
 
 .motion-panel h2 { margin: 0; font-size: 0.95rem; }
-.motion-panel p { margin: 0.4rem 0 0; font-size: 0.875rem; }
-.motion-panel [role="alert"] { color: var(--danger); }
-.motion-panel button { width: 100%; margin-top: 0.75rem; }
-.motion-panel button:disabled { opacity: 0.65; cursor: wait; }
+.motion-panel p, .video-panel p { margin: 0.4rem 0 0; font-size: 0.875rem; }
+.video-panel p:first-child, .video-panel button:first-child { margin-top: 0; }
+.motion-panel [role="alert"], .video-panel [role="alert"] { color: var(--danger); }
+.motion-panel button, .video-panel button { width: 100%; margin-top: 0.75rem; }
+.motion-panel button:disabled, .video-panel button:disabled { opacity: 0.65; cursor: wait; }
+.video-panel video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  background: #0a0810;
+}
 
 .error {
   margin: 0.55rem 0 0;

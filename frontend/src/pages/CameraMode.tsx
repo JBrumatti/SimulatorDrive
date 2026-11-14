@@ -1,5 +1,111 @@
+import { useEffect, useRef, useState } from "react";
 import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
 
-export function CameraMode(props: SessionViewProps) {
-  return <ConnectionStatus {...props} role="camera" />;
+function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFailed }: {
+  changeCamera: (stream: MediaStream | null) => boolean;
+  driverConnected: boolean;
+  cameraStreaming: boolean;
+  videoFailed: boolean;
+}) {
+  const preview = useRef<HTMLVideoElement>(null);
+  const capture = useRef<MediaStream | null>(null);
+  const requestGeneration = useRef(0);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [requesting, setRequesting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => () => {
+    requestGeneration.current += 1;
+    capture.current?.getTracks().forEach((track) => track.stop());
+    capture.current = null;
+  }, []);
+
+  useEffect(() => {
+    const video = preview.current;
+    if (!video) return;
+    video.srcObject = stream;
+    return () => { video.srcObject = null; };
+  }, [stream]);
+
+  function stopCamera() {
+    const current = capture.current;
+    if (!current) return;
+    capture.current = null;
+    current.getTracks().forEach((track) => track.stop());
+    changeCamera(null);
+    setStream(null);
+  }
+
+  async function startCamera() {
+    setError(null);
+    if (!window.isSecureContext) {
+      setError("Abre a aplicação por HTTPS para aceder à câmara.");
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError("A câmara está indisponível neste navegador.");
+      return;
+    }
+    const generation = ++requestGeneration.current;
+    setRequesting(true);
+    try {
+      const next = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30 },
+        },
+      });
+      if (generation !== requestGeneration.current || !changeCamera(next)) {
+        next.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      capture.current = next;
+      setStream(next);
+      for (const track of next.getVideoTracks()) {
+        track.addEventListener("ended", () => {
+          if (capture.current !== next) return;
+          stopCamera();
+          setError("A captura terminou. Ativa a câmara para tentar novamente.");
+        }, { once: true });
+      }
+    } catch (failure) {
+      if (generation !== requestGeneration.current) return;
+      setError(failure instanceof DOMException && failure.name === "NotAllowedError"
+        ? "O acesso à câmara foi recusado. Verifica as permissões do navegador."
+        : "A câmara está indisponível. Tenta novamente.");
+    } finally {
+      if (generation === requestGeneration.current) setRequesting(false);
+    }
+  }
+
+  return (
+    <section className="video-panel" aria-label="Câmara">
+      {stream && <video ref={preview} autoPlay muted playsInline aria-label="Pré-visualização da câmara" />}
+      {stream && <p role="status">{driverConnected ? "Câmara ativa" : "À espera do Driver"}</p>}
+      {error && <p role="alert">{error}</p>}
+      {videoFailed && <p role="alert">A ligação de vídeo falhou. Desativa e volta a ativar a câmara.</p>}
+      <button className="primary" type="button" disabled={requesting || !!stream !== cameraStreaming}
+        onClick={stream ? stopCamera : startCamera}>
+        {stream ? "Desativar câmara" : requesting ? "A pedir acesso à câmara…" : "Ativar câmara"}
+      </button>
+    </section>
+  );
+}
+
+export function CameraMode({ changeCamera, videoFailed, ...session }: SessionViewProps & {
+  changeCamera: (stream: MediaStream | null) => boolean;
+  videoFailed: boolean;
+}) {
+  return (
+    <ConnectionStatus {...session} role="camera">
+      {session.connection.phase === "connected" && (
+        <CameraCapture changeCamera={changeCamera} videoFailed={videoFailed}
+          driverConnected={session.connection.status.driverConnected}
+          cameraStreaming={session.connection.status.cameraStreaming} />
+      )}
+    </ConnectionStatus>
+  );
 }

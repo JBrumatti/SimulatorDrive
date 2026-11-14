@@ -6,16 +6,29 @@ from ..config import ROBOT_MODE
 
 SESSION_ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 ROLES = ("driver", "camera")
+CLIENT_ROLES = {
+    "motion-sample": ("driver",),
+    "camera-status": ("camera",),
+    "offer": ("camera",),
+    "answer": ("driver",),
+    "ice-candidate": ROLES,
+}
+MESSAGE_LIMITS = {"offer": 64 * 1024, "answer": 64 * 1024, "ice-candidate": 4 * 1024}
 
 
 def decode_client_message(text: str | None) -> dict | None:
-    if text is None or len(text) > 1024:
+    if text is None or len(text) > max(MESSAGE_LIMITS.values()):
         return None
     try:
         message = json.loads(text)
     except (ValueError, RecursionError):
         return None
     if not isinstance(message, dict) or not isinstance(message.get("type"), str):
+        return None
+    limit = MESSAGE_LIMITS.get(message["type"])
+    if limit is None:
+        return message if len(text) <= 1024 else None
+    if len(text.encode("utf-8")) > limit:
         return None
     return message
 
@@ -45,13 +58,13 @@ def parse_motion_sample(message: dict) -> tuple[int, dict[str, float | None]] | 
 
 
 def session_status(
-    *, driver_connected: bool, camera_connected: bool, pair_id: str | None
+    *, driver_connected: bool, camera_connected: bool, camera_streaming: bool, pair_id: str | None
 ) -> dict[str, object]:
     return {
         "type": "status",
         "driverConnected": driver_connected,
         "cameraConnected": camera_connected,
-        "cameraStreaming": False,
+        "cameraStreaming": camera_streaming,
         "pairId": pair_id,
         "robot": {"mode": ROBOT_MODE, "left": 0, "right": 0, "stopReason": None},
     }
