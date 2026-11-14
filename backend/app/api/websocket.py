@@ -5,9 +5,11 @@ from time import monotonic
 from anyio import CancelScope, create_task_group
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
-from ..session.manager import SessionManager
+from ..session.manager import Session, SessionManager
 from ..video.signaling import parse_signal
-from .protocol import CLIENT_ROLES, ROLES, SESSION_ID_PATTERN, decode_client_message, parse_motion_sample
+from .protocol import (
+    CLIENT_ROLES, ROLES, SESSION_ID_PATTERN, decode_client_message, parse_drive, parse_motion_sample,
+)
 
 router = APIRouter()
 logger = logging.getLogger("uvicorn.error").getChild("motion")
@@ -30,10 +32,30 @@ async def reject(websocket: WebSocket, code: str) -> None:
     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
 
 
+def handle_control(message: dict, session: Session, participant: Queue[dict[str, object]]) -> str | None:
+    kind = message["type"]
+    if kind == "arm" and message.get("control") == "tilt":
+        accepted = session.arm()
+    elif kind == "drive":
+        drive = parse_drive(message)
+        if drive is None:
+            return "invalid-message"
+        accepted = session.drive(*drive)
+    elif kind == "stop" and message.get("reason") in ("operator", "input-unavailable"):
+        session.stop(message["reason"])
+        return None
+    else:
+        return "invalid-message"
+
+    if not accepted:
+        participant.put_nowait({"type": "error", "code": "invalid-message", "recoverable": True, "command": kind})
+    return None
+
+
 async def receive_messages(
-    websocket: WebSocket, session_id: str, role: str,
-    participant: Queue[dict[str, object]], manager: SessionManager,
+    websocket: WebSocket, session_id: str, role: str, session: Session
 ) -> str | None:
+    participant = session.participants[role]
     received = 0
     latest_seq = -1
     last_report = float("-inf")
@@ -49,17 +71,22 @@ async def receive_messages(
         kind = message["type"]
         if role not in CLIENT_ROLES.get(kind, ()):
             return "forbidden-message"
+        if kind in ("arm", "drive", "stop"):
+            error = handle_control(message, session, participant)
+            if error is not None:
+                return error
+            continue
         if kind == "camera-status":
             streaming = message.get("streaming")
             if not isinstance(streaming, bool):
                 return "invalid-message"
-            manager.set_camera_streaming(session_id, streaming)
+            session.set_camera_streaming(streaming)
             continue
         if kind != "motion-sample":
             signal = parse_signal(message)
             if signal is None:
                 return "invalid-message"
-            manager.relay_signal(session_id, role, signal)
+            session.relay_signal(role, signal)
             continue
 
         sample = parse_motion_sample(message)
@@ -90,16 +117,17 @@ async def session_websocket(websocket: WebSocket, session_id: str, role: str) ->
             return
 
         manager: SessionManager = websocket.app.state.sessions
-        participant = manager.join(session_id, role)
-        if participant is None:
+        session = manager.join(session_id, role)
+        if session is None:
             await reject(websocket, "role-in-use")
             return
 
+        participant = session.participants[role]
         error = None
         try:
             async with create_task_group() as tasks:
                 tasks.start_soon(send_messages, websocket, participant, tasks.cancel_scope)
-                error = await receive_messages(websocket, session_id, role, participant, manager)
+                error = await receive_messages(websocket, session_id, role, session)
                 tasks.cancel_scope.cancel()
         finally:
             manager.leave(session_id, role, participant)

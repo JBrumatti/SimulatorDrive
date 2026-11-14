@@ -8,12 +8,22 @@ export interface SessionStatus {
   cameraConnected: boolean;
   cameraStreaming: boolean;
   pairId: string | null;
+  armId?: string;
   robot: { mode: "simulated"; left: number; right: number; stopReason: string | null };
 }
+
+export type StopReason = "operator" | "input-unavailable";
+
+export type ControlCommand =
+  | { type: "arm"; control: "tilt" }
+  | { type: "drive"; armId: string; seq: number; throttle: number; steering: number }
+  | { type: "stop"; reason: StopReason };
 
 interface SessionError {
   type: "error";
   code: string;
+  recoverable: boolean;
+  command?: string;
 }
 
 export type RotationRate = Record<"alpha" | "beta" | "gamma", number | null>;
@@ -39,6 +49,7 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && typeof message.cameraConnected === "boolean"
     && typeof message.cameraStreaming === "boolean"
     && (typeof message.pairId === "string" || message.pairId === null)
+    && (message.armId === undefined || typeof message.armId === "string")
     && isRecord(robot)
     && robot.mode === "simulated"
     && typeof robot.left === "number"
@@ -74,7 +85,12 @@ export function parseServerMessage(data: string): SessionStatus | SessionError |
       return { type: "motion-ack", seq: message.seq, received: message.received };
     }
     if (message.type === "error" && typeof message.code === "string") {
-      return { type: "error", code: message.code };
+      return {
+        type: "error",
+        code: message.code,
+        recoverable: message.recoverable === true,
+        command: typeof message.command === "string" ? message.command : undefined,
+      };
     }
     return parseSignal(message);
   } catch {

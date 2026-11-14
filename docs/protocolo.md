@@ -18,7 +18,7 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` no desenv
 
 | Tipo | Sentido | Campos e efeito |
 | --- | --- | --- |
-| `arm` | Driver → servidor | `control` vale `manual` para ensaio simulado ou `tilt` para condução com vídeo. Se autorizado, gera um novo `armId` entregue ao Driver no `status`. |
+| `arm` | Driver → servidor | `control` vale `manual` para ensaio simulado ou `tilt` para condução por inclinação. A etapa simulada permite armar com o Driver sozinho. Se autorizado, gera um novo `armId` entregue ao Driver no `status`. |
 | `drive` | Driver → servidor | `armId`, `seq`, `throttle` e `steering`. Eixos em `[-1, 1]`. `seq` é inteiro crescente a partir de zero por autorização. |
 | `stop` | Driver → servidor | `reason` vale `operator`, `input-unavailable` ou `video-unavailable`. Coloca ambas as rodas a zero e invalida `armId`. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
@@ -37,7 +37,7 @@ Exemplo de comando:
 {"type":"drive","armId":"identificador-do-servidor","seq":42,"throttle":0.6,"steering":-0.2}
 ```
 
-O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 20–30 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O servidor publica alterações de estado, incluindo expiração do prazo.
+O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 20–30 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O servidor publica alterações de estado, incluindo expiração do prazo. [Contrato do controlo simulado](specs/03-controlo-simulado-inclinacao-stop.md).
 
 `throttle > 0` corresponde a avanço e `steering > 0` a viragem para a direita. Para o movimento diferencial, calcular `left = throttle + steering` e `right = throttle - steering`. Quando algum eixo excede o limite, aplicar o mesmo fator de escala às duas rodas.
 

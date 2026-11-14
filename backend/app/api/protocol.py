@@ -8,6 +8,9 @@ SESSION_ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 ROLES = ("driver", "camera")
 CLIENT_ROLES = {
     "motion-sample": ("driver",),
+    "arm": ("driver",),
+    "drive": ("driver",),
+    "stop": ("driver",),
     "camera-status": ("camera",),
     "offer": ("camera",),
     "answer": ("driver",),
@@ -57,8 +60,27 @@ def parse_motion_sample(message: dict) -> tuple[int, dict[str, float | None]] | 
     return (seq, rates) if any(value is not None for value in rates.values()) else None
 
 
+def parse_drive(message: dict) -> tuple[str, int, float, float] | None:
+    arm_id, seq = message.get("armId"), message.get("seq")
+    throttle, steering = message.get("throttle"), message.get("steering")
+    if not isinstance(arm_id, str) or not arm_id or type(seq) is not int or seq < 0:
+        return None
+    if type(throttle) not in (int, float) or not -1 <= throttle <= 1:
+        return None
+    if type(steering) not in (int, float) or not -1 <= steering <= 1:
+        return None
+    return arm_id, seq, float(throttle), float(steering)
+
+
 def session_status(
-    *, driver_connected: bool, camera_connected: bool, camera_streaming: bool, pair_id: str | None
+    *,
+    driver_connected: bool,
+    camera_connected: bool,
+    camera_streaming: bool,
+    pair_id: str | None,
+    left: float,
+    right: float,
+    stop_reason: str | None,
 ) -> dict[str, object]:
     return {
         "type": "status",
@@ -66,5 +88,5 @@ def session_status(
         "cameraConnected": camera_connected,
         "cameraStreaming": camera_streaming,
         "pairId": pair_id,
-        "robot": {"mode": ROBOT_MODE, "left": 0, "right": 0, "stopReason": None},
+        "robot": {"mode": ROBOT_MODE, "left": left, "right": right, "stopReason": stop_reason},
     }
