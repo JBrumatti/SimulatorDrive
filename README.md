@@ -2,7 +2,12 @@
 
 Projeto académico de condução em primeira pessoa de um Thymio Wireless. Os dois telemóveis abrem a mesma aplicação web. O **Driver** conduz por inclinação, vê o vídeo e recebe alertas. A **Camera**, montada no Thymio, transmite pela câmara traseira. O computador gere a sessão, comunica com o robô por dongle USB Wireless e analisa amostras do vídeo.
 
-O workspace contém a estrutura e a configuração iniciais. Os módulos de aplicação têm apenas uma descrição da responsabilidade que vão assumir.
+A versão atual permite ligar Driver e Camera à mesma sessão por WebSocket e testar o giroscópio do Driver em modo simulado.
+
+## Arrancar o projeto
+
+- [Desenvolvimento local](docs/ambiente.md#execução-no-computador) com FastAPI e Vite.
+- [HTTPS com ngrok](docs/ambiente.md#teste-do-giroscópio-por-https-com-ngrok) para testar no celular, inclusive por hotspot.
 
 ## Estrutura
 
@@ -25,7 +30,5 @@ O workspace contém a estrutura e a configuração iniciais. Os módulos de apli
 - [Protocolo](docs/protocolo.md) — contrato inicial entre React e FastAPI.
 - [Plano de desenvolvimento](docs/plano.md) — sequência de trabalho e critérios de conclusão.
 - [Validação](docs/validacao.md) — testes em bancada, latência e ensaio final.
-
-O primeiro incremento é o ecrã de seleção de modo e uma sessão Driver/Camera ligada por WebSocket, usando um robô simulado. Ver a [primeira etapa](docs/plano.md#1-sessão-e-modos).
 
 [Conversa de referência](https://chatgpt.com/share/6af703cb-9780-83eb-9c95-aa98bc1f4517)

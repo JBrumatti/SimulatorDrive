@@ -27,9 +27,9 @@ O ficheiro `.env.example` contém os valores iniciais que `backend/app/config.py
 | `SMARTDRIVE_VISION_ENABLED` | `false` | Ativa a receção de frames e o processamento de visão depois de implementados. |
 | `SMARTDRIVE_TDM_NODE_ID` | Opcional | Identifica o Thymio emparelhado a usar no modo físico. |
 
-## Execução prevista no computador
+## Execução no computador
 
-Depois de implementar `app` em `backend/app/main.py`, correr o backend a partir da raiz:
+Depois de instalar as dependências, corre o backend a partir da raiz do projeto.
 
 ```bash
 source .venv/bin/activate
@@ -39,7 +39,32 @@ set +a
 python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
 ```
 
-Noutro terminal, correr `npm --prefix frontend run dev`. Abrir `http://127.0.0.1:5173`. O Vite já está configurado para encaminhar `/api`, incluindo WebSocket, para a porta 8000. A entrada React está reservada para a primeira etapa.
+Noutro terminal, corre `npm --prefix frontend run dev` e abre `http://127.0.0.1:5173`. O Vite encaminha `/api`, incluindo WebSocket, para a porta 8000. Usa o mesmo identificador de sessão em duas janelas para ligar Driver e Camera.
+
+## Teste do giroscópio por HTTPS com ngrok
+
+Instala o agente ngrok e, na primeira utilização neste PC, guarda o authtoken da tua conta com `ngrok config add-authtoken O_TEU_TOKEN`. Guarda-o apenas na configuração local do agente. [Instalação e autenticação do ngrok](https://ngrok.com/docs/gateway/endpoints/agent-cli-quickstart).
+
+Na raiz do projeto, compila o frontend e arranca o FastAPI na porta 8765 num terminal com o ambiente virtual ativo. O FastAPI serve a página compilada, a API e o WebSocket na mesma origem.
+
+```bash
+npm --prefix frontend run build
+source .venv/bin/activate
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8765
+```
+
+Noutro terminal, abre o túnel.
+
+```bash
+ngrok http http://127.0.0.1:8765
+```
+
+1. Abre no celular o link `https://…` mostrado pelo ngrok. Se aparecer um aviso do ngrok, toca em **Visit Site**.
+2. Abre `/api/health` no mesmo endereço e confirma `{"status":"ok","robotMode":"simulated"}`.
+3. Volta à página inicial, entra como **Driver**, toca em **Ativar giroscópio** e aceita a permissão se for pedida.
+4. Gira o telefone. Confirma **Dados recebidos pelo PC** na página e procura `Giroscopio sessao=…` no terminal do FastAPI. Os valores são velocidades de rotação em graus por segundo.
+
+Mantém os dois terminais ativos durante o teste e encerra o túnel com `Ctrl+C` quando terminares. Depois de alterações no frontend, volta a gerar a build.
 
 ## Execução prevista nos telemóveis
 
@@ -101,7 +126,7 @@ Se a página nem abrir, verifica se o firewall permite TCP `5173` para a rede pr
 
 ### Build servida pelo FastAPI
 
-Depois de o FastAPI servir `frontend/dist`, gerar a build com `npm --prefix frontend run build`. Para HTTPS local, criar um certificado para o IP do computador usando uma CA de desenvolvimento, por exemplo com `mkcert`. Instalar apenas o certificado público da CA nos telemóveis de teste e ativar a confiança SSL/TLS nas definições do iOS. Guardar a chave privada da CA no computador. [mkcert](https://github.com/FiloSottile/mkcert), [Apple Support](https://support.apple.com/en-us/102390)
+Gera a build com `npm --prefix frontend run build` antes de arrancar o FastAPI. Para HTTPS local, criar um certificado para o IP do computador usando uma CA de desenvolvimento, por exemplo com `mkcert`. Instalar apenas o certificado público da CA nos telemóveis de teste e ativar a confiança SSL/TLS nas definições do iOS. Guardar a chave privada da CA no computador. [mkcert](https://github.com/FiloSottile/mkcert), [Apple Support](https://support.apple.com/en-us/102390)
 
 ```bash
 mkdir -p certs
