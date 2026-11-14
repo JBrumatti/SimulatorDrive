@@ -1,1 +1,57 @@
-"""Definir e validar as mensagens documentadas em docs/protocolo.md."""
+import json
+import re
+from math import isfinite
+
+from ..config import ROBOT_MODE
+
+SESSION_ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+ROLES = ("driver", "camera")
+
+
+def decode_client_message(text: str | None) -> dict | None:
+    if text is None or len(text) > 1024:
+        return None
+    try:
+        message = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(message, dict) or not isinstance(message.get("type"), str):
+        return None
+    return message
+
+
+def parse_motion_sample(message: dict) -> tuple[int, dict[str, float | None]] | None:
+    seq = message.get("seq")
+    rotation = message.get("rotationRate")
+    axes = ("alpha", "beta", "gamma")
+    if type(seq) is not int or seq < 0 or not isinstance(rotation, dict):
+        return None
+    if rotation.keys() != set(axes):
+        return None
+
+    rates: dict[str, float | None] = {}
+    for axis in axes:
+        value = rotation[axis]
+        if value is None:
+            rates[axis] = None
+            continue
+        try:
+            if type(value) not in (int, float) or not isfinite(value):
+                return None
+            rates[axis] = float(value)
+        except OverflowError:
+            return None
+    return (seq, rates) if any(value is not None for value in rates.values()) else None
+
+
+def session_status(
+    *, driver_connected: bool, camera_connected: bool, pair_id: str | None
+) -> dict[str, object]:
+    return {
+        "type": "status",
+        "driverConnected": driver_connected,
+        "cameraConnected": camera_connected,
+        "cameraStreaming": False,
+        "pairId": pair_id,
+        "robot": {"mode": ROBOT_MODE, "left": 0, "right": 0, "stopReason": None},
+    }

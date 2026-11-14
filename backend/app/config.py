@@ -1,1 +1,3 @@
-"""Ler e validar as variáveis SMARTDRIVE_* descritas em .env.example."""
+"""Configuração disponível para a etapa de sessões."""
+
+ROBOT_MODE = "simulated"

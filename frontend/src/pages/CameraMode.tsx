@@ -1,2 +1,5 @@
-// Pedir acesso à câmara traseira e gerir a pré-visualização e a transmissão.
-export {};
+import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
+
+export function CameraMode(props: SessionViewProps) {
+  return <ConnectionStatus {...props} role="camera" />;
+}

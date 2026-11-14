@@ -1,1 +1,95 @@
-"""Receber ligações por sessão e papel, encaminhar comandos e sinalização."""
+import logging
+from asyncio import Queue
+from time import monotonic
+
+from anyio import CancelScope, create_task_group
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
+
+from ..session.manager import SessionManager
+from .protocol import ROLES, SESSION_ID_PATTERN, decode_client_message, parse_motion_sample
+
+router = APIRouter()
+logger = logging.getLogger("uvicorn.error").getChild("motion")
+
+
+async def send_messages(
+    websocket: WebSocket,
+    participant: Queue[dict[str, object]],
+    cancel_scope: CancelScope,
+) -> None:
+    try:
+        while True:
+            await websocket.send_json(await participant.get())
+    except WebSocketDisconnect:
+        cancel_scope.cancel()
+
+
+async def reject(websocket: WebSocket, code: str) -> None:
+    await websocket.send_json({"type": "error", "code": code})
+    await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+
+
+async def receive_messages(
+    websocket: WebSocket, session_id: str, role: str, participant: Queue[dict[str, object]]
+) -> str | None:
+    received = 0
+    latest_seq = -1
+    last_report = float("-inf")
+
+    while True:
+        frame = await websocket.receive()
+        if frame["type"] == "websocket.disconnect":
+            return None
+
+        message = decode_client_message(frame.get("text"))
+        if message is None:
+            return "invalid-message"
+        if role != "driver" or message["type"] != "motion-sample":
+            return "forbidden-message"
+
+        sample = parse_motion_sample(message)
+        if sample is None or sample[0] <= latest_seq:
+            return "invalid-message"
+
+        latest_seq, latest_rates = sample
+        received += 1
+        received_at = monotonic()
+        if received_at - last_report >= 1:
+            last_report = received_at
+            logger.info(
+                "Giroscopio sessao=%s recebidas=%d alpha=%s beta=%s gamma=%s (graus/s)",
+                session_id, received, latest_rates["alpha"], latest_rates["beta"], latest_rates["gamma"],
+            )
+            participant.put_nowait({"type": "motion-ack", "seq": latest_seq, "received": received})
+
+
+@router.websocket("/ws/{session_id}/{role}")
+async def session_websocket(websocket: WebSocket, session_id: str, role: str) -> None:
+    await websocket.accept()
+    try:
+        if SESSION_ID_PATTERN.fullmatch(session_id) is None:
+            await reject(websocket, "invalid-session-id")
+            return
+        if role not in ROLES:
+            await reject(websocket, "invalid-role")
+            return
+
+        manager: SessionManager = websocket.app.state.sessions
+        participant = manager.join(session_id, role)
+        if participant is None:
+            await reject(websocket, "role-in-use")
+            return
+
+        error = None
+        try:
+            async with create_task_group() as tasks:
+                tasks.start_soon(send_messages, websocket, participant, tasks.cancel_scope)
+                error = await receive_messages(websocket, session_id, role, participant)
+                tasks.cancel_scope.cancel()
+        finally:
+            manager.leave(session_id, role, participant)
+
+        if error is not None:
+            await reject(websocket, error)
+    except WebSocketDisconnect:
+        pass

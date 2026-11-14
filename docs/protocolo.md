@@ -23,9 +23,13 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` no desenv
 | `stop` | Driver → servidor | `reason` vale `operator`, `input-unavailable` ou `video-unavailable`. Coloca ambas as rodas a zero e invalida `armId`. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
 | `camera-token` | Servidor → Camera | `token` é a autorização temporária para o envio de JPEGs. |
+| `motion-sample` | Driver → servidor | `seq` crescente e `rotationRate` com `alpha`, `beta` e `gamma` em graus por segundo. Telemetria disponível com o Driver sozinho. |
+| `motion-ack` | Servidor → Driver | `seq` da amostra confirmada e `received` com o total aceite nessa ligação. |
 | `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId` e `robot` com `mode`, `left`, `right` e `stopReason`. Enviar `armId` apenas ao Driver autorizado. |
 | `error` | Servidor → cliente | `code` estável, como `role-in-use`, `invalid-message`, `forbidden-message` ou `camera-unavailable`. |
 | `traffic-alert` | Servidor → Driver | `label` começa com `stop-sign`. `score` é um valor de 0 a 1, dependente do detetor. |
+
+No teste do giroscópio, o Driver envia apenas amostras novas a até 10 Hz. Cada eixo é um número finito ou `null` e pelo menos um eixo tem valor numérico. A primeira amostra tem confirmação imediata. Depois, o servidor confirma a amostra mais recente no momento de cada atualização, com pelo menos um segundo entre confirmações. O servidor fecha com `1008` após `invalid-message` para um frame inválido ou `forbidden-message` para um tipo ou papel sem autorização. [Spec do giroscópio](specs/02-teste-giroscopio.md).
 
 Exemplo de comando:
 

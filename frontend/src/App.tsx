@@ -1,2 +1,107 @@
-// Manter sessão e modo selecionados e apresentar Home, Driver ou Camera.
-export {};
+import { useEffect, useRef, useState } from "react";
+import type { Connection } from "./components/ConnectionStatus";
+import { CameraMode } from "./pages/CameraMode";
+import { DriverMode } from "./pages/DriverMode";
+import { Home } from "./pages/Home";
+import { parseServerMessage, type MotionAck, type Role, type RotationRate } from "./services/protocol";
+import { connectSession } from "./services/websocket";
+
+interface Selection {
+  sessionId: string;
+  role: Role;
+}
+
+const ERROR_MESSAGES = new Map([
+  ["invalid-session-id", "O identificador da sessão é inválido."],
+  ["invalid-role", "O papel escolhido é inválido."],
+  ["role-in-use", "O papel escolhido já está ocupado nesta sessão."],
+  ["invalid-message", "O servidor rejeitou uma leitura do giroscópio."],
+]);
+const thymioImage = new URL("./assets/thymio-wireless.webp", import.meta.url).href;
+
+export function App() {
+  const activeSocket = useRef<WebSocket | null>(null);
+  const nextSeq = useRef(0);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [connection, setConnection] = useState<Connection>({ phase: "connecting" });
+  const [ack, setAck] = useState<(MotionAck & { at: number }) | null>(null);
+
+  useEffect(() => () => {
+    const socket = activeSocket.current;
+    activeSocket.current = null;
+    socket?.close(1000);
+  }, []);
+
+  function join(sessionId: string, role: Role) {
+    if (activeSocket.current) return;
+    setSelection({ sessionId, role });
+    setConnection({ phase: "connecting" });
+    setAck(null);
+    nextSeq.current = 0;
+
+    const socket = connectSession(sessionId, role);
+    activeSocket.current = socket;
+
+    socket.onmessage = ({ data }) => {
+      if (activeSocket.current !== socket || typeof data !== "string") return;
+      const message = parseServerMessage(data);
+      if (message?.type === "status") {
+        setConnection({ phase: "connected", status: message });
+      } else if (message?.type === "motion-ack" && role === "driver") {
+        setAck({ ...message, at: performance.now() });
+      } else if (message?.type === "error") {
+        setConnection({
+          phase: "disconnected",
+          message: ERROR_MESSAGES.get(message.code) ?? "O servidor recusou a ligação.",
+        });
+      }
+    };
+
+    socket.onclose = () => {
+      if (activeSocket.current !== socket) return;
+      activeSocket.current = null;
+      setConnection((previous) => {
+        if (previous.phase === "disconnected") return previous;
+        return { phase: "disconnected", message: "A ligação ao servidor foi interrompida." };
+      });
+    };
+  }
+
+  function sendSample(rotationRate: RotationRate): number | null {
+    const socket = activeSocket.current;
+    if (socket?.readyState !== WebSocket.OPEN || socket.bufferedAmount > 0) return null;
+    const seq = nextSeq.current++;
+    socket.send(JSON.stringify({ type: "motion-sample", seq, rotationRate }));
+    return seq;
+  }
+
+  function leave() {
+    const socket = activeSocket.current;
+    activeSocket.current = null;
+    socket?.close(1000);
+    setSelection(null);
+  }
+
+  const session = selection && { sessionId: selection.sessionId, connection, onLeave: leave };
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true"><span /></span>
+          <span>Thymio <strong>SmartDrive</strong></span>
+        </div>
+        {!selection && <span className="mode-tag">Modo simulado</span>}
+      </header>
+      <main className="workspace">
+        {!session ? <Home onJoin={join} /> : selection?.role === "camera"
+          ? <CameraMode {...session} />
+          : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample} />}
+        <figure className="robot-figure">
+          <img src={thymioImage} alt="" width="1080" height="810" />
+          <figcaption>Thymio Wireless</figcaption>
+        </figure>
+      </main>
+    </div>
+  );
+}

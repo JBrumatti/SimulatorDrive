@@ -43,6 +43,64 @@ Noutro terminal, correr `npm --prefix frontend run dev`. Abrir `http://127.0.0.1
 
 ## Execução prevista nos telemóveis
 
+### Teste da ligação por HTTP na rede local
+
+Com o FastAPI a correr em `127.0.0.1:8000`, liga o celular à mesma rede do PC. Usa `ipconfig` para ver o IPv4 do PC. No terminal do frontend, substitui o endereço de exemplo e arranca o Vite.
+
+```powershell
+$env:SMARTDRIVE_LAN_IP = '192.168.1.20'
+npm --prefix frontend run dev:lan
+```
+
+No celular, abre `http://192.168.1.20:5173/api/health` com o teu IP. Depois abre `http://192.168.1.20:5173`, entra como **Driver** e confirma **Ligação ao servidor → Ligada**. Se a página ficar inacessível, verifica a porta TCP `5173` no firewall do Windows, no perfil de rede privada.
+
+O giroscópio requer um contexto seguro no navegador. HTTP no IPv4 privado serve para verificar a ligação e o WebSocket. No Android, podes testar o sensor por HTTP encaminhando o `localhost` do celular para o PC. No Safari do iPhone, usa o modo HTTPS abaixo para o teste do sensor na rede local. [W3C Device Motion](https://www.w3.org/TR/orientation-event/#devicemotion-event), [Chrome DevTools](https://developer.chrome.com/docs/devtools/remote-debugging/local-server/).
+
+### Giroscópio por HTTP no Android
+
+Com o backend e o Vite padrão (`npm --prefix frontend run dev`) a correr no PC, liga o Android por USB com a depuração USB ativa e confirma a autorização no aparelho. Com o Android Platform Tools disponível no PC, executa os seguintes comandos. Em Android 11 ou superior, também podes ligar o ADB por Wi-Fi através da depuração sem fios. [Android Debug Bridge](https://developer.android.com/tools/adb), [Encaminhamento de porta](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server).
+
+```powershell
+adb devices
+adb reverse tcp:5173 tcp:5173
+```
+
+No Chrome do celular, abre `http://localhost:5173`. Entra como **Driver**, toca em **Ativar giroscópio**, gira o aparelho e verifica as leituras no terminal do FastAPI. Para terminar o encaminhamento, usa `adb reverse --remove tcp:5173`.
+
+### Giroscópio por HTTPS na rede local
+
+Liga o PC e o celular à mesma rede Wi-Fi privada. Corre `ipconfig` no PC e anota o IPv4 da interface ligada a essa rede. Com o [mkcert](https://github.com/FiloSottile/mkcert#windows) instalado, executa na raiz do projeto em PowerShell, substituindo o IPv4 de exemplo.
+
+```powershell
+$env:SMARTDRIVE_LAN_IP = '192.168.1.20'
+New-Item -ItemType Directory -Force certs | Out-Null
+mkcert -install
+mkcert -cert-file certs/smartdrive.pem -key-file certs/smartdrive-key.pem $env:SMARTDRIVE_LAN_IP
+mkcert -CAROOT
+```
+
+Da pasta indicada por `mkcert -CAROOT`, transfere para o celular apenas `rootCA.pem`. No iPhone, instala o perfil e ativa a confiança total em **Ajustes → Geral → Sobre → Ajustes de Confiança de Certificados**. No Android, instala o ficheiro como **certificado de CA** nas definições de segurança e abre o site no Chrome. Os nomes dos menus variam por fabricante. [mkcert para dispositivos móveis](https://github.com/FiloSottile/mkcert#mobile-devices), [Apple Support](https://support.apple.com/en-ie/102390).
+
+Arranca o FastAPI num terminal. Numa instalação nova, prepara primeiro `.venv` e instala `backend/requirements-dev.txt`.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+No terminal onde definiste `SMARTDRIVE_LAN_IP`, arranca o Vite. Num checkout novo, corre primeiro `npm --prefix frontend ci`.
+
+```powershell
+npm --prefix frontend run dev:lan:https
+```
+
+1. No navegador do celular, abre `https://192.168.1.20:5173/api/health` com o IPv4 real. Confirma que abre sem aviso de certificado e apresenta `{"status":"ok","robotMode":"simulated"}`.
+2. Abre a raiz do mesmo endereço. Entra como **Driver** numa sessão como `teste-gyro`, toca em **Ativar giroscópio** e aceita o pedido de movimento se aparecer.
+3. Gira o celular continuamente durante alguns segundos. Confirma **Dados recebidos pelo PC** e verifica `Giroscopio sessao=teste-gyro ...` no terminal do FastAPI. Depois de pousar o celular, as velocidades devem voltar para perto de zero. Ao sair ou mudar de app, os registos dessa ligação param.
+
+Se a página nem abrir, verifica se o firewall permite TCP `5173` para a rede privada e se o Wi-Fi permite a comunicação entre dispositivos. Se o IPv4 do PC mudar, gera o certificado para o novo endereço e atualiza `SMARTDRIVE_LAN_IP` antes de arrancar o Vite.
+
+### Build servida pelo FastAPI
+
 Depois de o FastAPI servir `frontend/dist`, gerar a build com `npm --prefix frontend run build`. Para HTTPS local, criar um certificado para o IP do computador usando uma CA de desenvolvimento, por exemplo com `mkcert`. Instalar apenas o certificado público da CA nos telemóveis de teste e ativar a confiança SSL/TLS nas definições do iOS. Guardar a chave privada da CA no computador. [mkcert](https://github.com/FiloSottile/mkcert), [Apple Support](https://support.apple.com/en-us/102390)
 
 ```bash
