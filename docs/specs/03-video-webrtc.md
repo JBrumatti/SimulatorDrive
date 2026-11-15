@@ -10,7 +10,7 @@ O vídeo segue diretamente da Camera para o Driver por WebRTC. O FastAPI encamin
 
 - Em `frontend/src/pages/CameraMode.tsx`, mostrar **Ativar câmara** depois de entrar na sessão. No clique, pedir `getUserMedia` com vídeo, preferência pela câmara traseira (`facingMode: "environment"`) e áudio desativado. Usar 1280 × 720 e 30 FPS como valores desejados e aceitar a configuração suportada pelo aparelho.
 - Mostrar uma pré-visualização local com `muted` e `playsInline`. A captura pode começar antes de o Driver entrar. Nesse caso, mostrar **À espera do Driver**. Mostrar mensagens distintas para falta de HTTPS, permissão recusada e câmara indisponível. Permitir nova tentativa.
-- **Desativar câmara**, **Sair**, fim da pista de vídeo ou fecho da ligação ao servidor devem parar as pistas locais, limpar a pré-visualização e fechar o peer WebRTC. Se a permissão for concedida depois de sair da sessão, parar de imediato as pistas devolvidas. Ao perder apenas o Driver, manter a pré-visualização e aguardar nova entrada.
+- **Desativar câmara**, **Sair da sessão**, fim da pista de vídeo ou fecho da ligação ao servidor devem parar as pistas locais, limpar a pré-visualização e fechar o peer WebRTC. Se a permissão for concedida depois de sair da sessão, parar de imediato as pistas devolvidas. Ao perder apenas o Driver, manter a pré-visualização e aguardar nova entrada.
 
 ## 2. Sinalizar pelo WebSocket da sessão
 
@@ -33,16 +33,17 @@ Usar `WS /api/ws/{sessionId}/{role}`. Atualizar os contratos em `frontend/src/se
 
 - Em `frontend/src/services/webrtc.ts`, criar um `RTCPeerConnection` por negociação. A Camera anuncia primeiro `camera-status` ativo e, quando recebe um `status` com captura ativa e `pairId`, adiciona a pista de vídeo e cria a oferta. O Driver aplica a oferta e envia a resposta. Guardar os candidatos ICE que cheguem antes da descrição remota e aplicá-los depois de a definir.
 - Em `frontend/src/components/VideoPanel.tsx`, associar a pista recebida ao `<video>` e reproduzir com `playsInline` e `muted`. Se a reprodução automática for bloqueada, mostrar **Reproduzir vídeo**. Integrar o painel em `DriverMode.tsx`, junto dos controlos do giroscópio.
-- Mostrar **A ligar vídeo** enquanto se aguarda o primeiro fotograma, **Vídeo em direto** quando chegam fotogramas e **Vídeo indisponível** se a Camera sair ou se passarem dois segundos sem novos fotogramas após o início da reprodução. Usar `requestVideoFrameCallback` nos navegadores do ensaio para medir a chegada de fotogramas. Os dois segundos servem para o estado visual desta etapa.
+- Mostrar **Nenhuma câmara ligada** quando a Camera sai, **À espera da imagem** enquanto a captura está desativada e **A ligar vídeo** durante a negociação e espera pelo primeiro fotograma. Mostrar **Vídeo em direto** durante a reprodução e **Vídeo indisponível** quando houver falha na ligação ou se passarem dois segundos sem novos fotogramas após o início da reprodução. Os dois segundos servem para o estado visual.
 - Fechar o peer anterior, limpar o vídeo e descartar candidatos pendentes ao mudar de `pairId`, sair da sessão ou perder o WebSocket. Se o peer falhar com o WebSocket ainda ativo, mostrar a falha e recuperar desativando e reativando a captura. Se o WebSocket fechar, voltar a entrar na sessão para negociar de novo.
 
 ## 4. Ensaio em bancada
 
-1. Gerar a build do frontend e arrancar o FastAPI segundo o [guia de ambiente](../ambiente.md#execução-no-computador). Usar o endereço HTTPS do teste do giroscópio ou o HTTPS local documentado. Ligar o PC e o iPhone à mesma rede Wi-Fi.
+1. Compilar o frontend, arrancar o FastAPI e abrir o túnel ngrok. Para o primeiro ensaio, ligar o computador e o telemóvel à mesma rede Wi-Fi. [Acesso nos telemóveis com ngrok](../ambiente.md#acesso-nos-telemóveis-com-ngrok).
 2. No iPhone, entrar como **Camera** na sessão `teste-video`, tocar em **Ativar câmara** e aceitar a permissão. No PC, abrir a mesma app, entrar como **Driver** em `teste-video` e confirmar o vídeo em direto. Repetir com o Driver a entrar primeiro.
-3. Sair do papel Driver no PC e entrar com o segundo telemóvel. Confirmar a imagem, ativar o giroscópio no Driver e rodar o aparelho. Verificar que os valores no terminal do FastAPI continuam a atualizar-se durante a reprodução.
+3. Sair do papel Driver no PC e entrar com o segundo telemóvel. Confirmar a imagem, abrir **Diagnóstico do giroscópio** e ativar o giroscópio no Driver. Rodar o telemóvel e verificar que os valores no terminal do FastAPI continuam a atualizar-se durante a reprodução.
+4. Abrir **Ecrã inteiro** em cada modo e confirmar que o vídeo continua ativo ao sair da vista. No Driver, repetir com o telemóvel na horizontal e verificar **STOP** e **Sair do ecrã inteiro**.
 
-Se for usado ngrok, o túnel serve a app e o WebSocket. Verificar a ligação direta entre os dispositivos se ambos entram na sessão mas a negociação ICE falha. O primeiro ensaio assume uma rede local que permite comunicação entre os clientes.
+O túnel ngrok serve a app e o WebSocket. Se ambos entram na sessão e a negociação ICE falha, verificar se a rede permite a ligação direta entre os dispositivos. O build pode usar `VITE_SMARTDRIVE_STUN_URL` para configurar um servidor STUN. [Configuração](../ambiente.md#configuração).
 
 ## Aceitação
 

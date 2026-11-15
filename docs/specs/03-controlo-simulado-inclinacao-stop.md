@@ -2,9 +2,9 @@
 
 ## Objetivo
 
-Conduzir o Thymio simulado a partir do celular em modo Driver e observar os alvos das rodas esquerda e direita. O Driver pode conduzir sozinho ou com uma Camera ligada à sessão. O ensaio usa HTTPS no celular e abrange apenas o modo `simulated`. O vídeo e o robô físico ficam nas etapas seguintes. [Plano de desenvolvimento](../plano.md#2-controlo-simulado-e-stop).
+Conduzir o Thymio simulado a partir do telemóvel em modo Driver e observar os alvos das rodas esquerda e direita. O Driver pode conduzir sozinho ou com uma Camera ligada à sessão. Este ensaio usa o HTTPS do ngrok e o modo `simulated`. [Guia de execução](../ambiente.md#acesso-nos-telemóveis-com-ngrok).
 
-Nesta etapa, `arm` com `control: "tilt"` está disponível em modo simulado mesmo sem vídeo. Na etapa de vídeo, a autorização por inclinação passa a depender da chegada de frames ao Driver. O modo manual previsto no plano pode ser tratado como ensaio separado.
+`arm` com `control: "tilt"` está disponível mesmo sem vídeo. Condicionar a autorização à chegada de fotogramas é um objetivo do plano de desenvolvimento. [Plano de desenvolvimento](../plano.md#3-vídeo-nos-dois-telemóveis).
 
 ## Fluxo do Driver
 

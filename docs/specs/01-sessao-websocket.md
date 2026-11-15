@@ -8,7 +8,7 @@ Sensores, vídeo, WebRTC, comandos de marcha, STOP, visão computacional e integ
 
 ## Contrato
 
-O browser liga-se à origem da página em `/api/ws/{sessionId}/{role}`, usando `ws://` com HTTP e `wss://` com HTTPS. Em desenvolvimento, o proxy do Vite encaminha `/api` para o FastAPI. [Ligações do protocolo](../protocolo.md#ligações).
+O navegador liga-se à origem da página em `/api/ws/{sessionId}/{role}`, usando `ws://` em localhost e `wss://` com o URL HTTPS do ngrok. O FastAPI serve a página e a API na mesma porta. [Ligações do protocolo](../protocolo.md#ligações).
 
 - `sessionId` tem entre 1 e 32 caracteres ASCII. Começa por letra minúscula ou algarismo e pode conter também hífens nas posições seguintes.
 - `role` é `driver` ou `camera`. Cada sessão admite uma ligação de cada papel. Qualquer um pode entrar primeiro e a primeira entrada cria a sessão.
@@ -41,7 +41,7 @@ Exemplo de `error` ao tentar ocupar um papel já ligado.
 - O estado inicial do robô usa `stopReason: null`. O campo `cameraStreaming` vale `false` e `armId` é omitido porque a marcha está desarmada.
 - O formulário valida o identificador tal como escrito. Num pedido que chega à rota WebSocket com um identificador ou papel inválido, o servidor envia `invalid-session-id` ou `invalid-role`, respetivamente. Para enviar este erro ou `role-in-use`, conclui o handshake, envia o `error` e fecha com o código WebSocket `1008`.
 - O cliente recebe estado e erros nesta etapa. Se enviar um frame de dados, recebe `forbidden-message` e a ligação fecha com `1008`.
-- A interface considera a entrada concluída ao receber o primeiro `status`. Se a ligação fechar inesperadamente, a interface avisa que a ligação foi interrompida. O botão **Sair** volta ao ecrã inicial para nova entrada manual.
+- A interface considera a entrada concluída ao receber o primeiro `status`. Se a ligação fechar inesperadamente, a interface avisa que a ligação foi interrompida. O botão **Sair da sessão** volta ao ecrã inicial para nova entrada manual.
 
 ## Cenários de aceitação
 
@@ -66,7 +66,7 @@ Exemplo de `error` ao tentar ocupar um papel já ligado.
 ### Saída e nova entrada
 
 - **Dado** um Driver e uma Camera emparelhados.
-- **Quando** a Camera sai pelo botão **Sair** ou fecha a janela e depois outra janela entra como Camera na mesma sessão.
+- **Quando** a Camera sai pelo botão **Sair da sessão** ou fecha a janela e depois outra janela entra como Camera na mesma sessão.
 - **Então** o Driver vê primeiro a Camera desligada e `pairId` passa a `null`. A nova Camera ocupa o papel libertado e as duas janelas veem o outro papel ligado com um novo `pairId`. Quando o último participante sair, uma entrada com o mesmo identificador volta a criar uma sessão com um só papel.
 
 ### Identificador inválido

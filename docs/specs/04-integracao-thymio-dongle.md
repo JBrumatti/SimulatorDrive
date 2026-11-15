@@ -2,14 +2,14 @@
 
 ## Objetivo
 
-Usar o Driver no celular para conduzir um Thymio Wireless real a baixa velocidade, ligado ao PC pelo dongle USB e ao backend pelo Thymio Device Manager (TDM). Manter o controlo por inclinação nos dois sentidos de paisagem, a calibração do neutro e o STOP. Validar primeiro com as rodas levantadas. O ensaio de bancada pode ser feito com o Driver sozinho. Depois de armar no neutro, o Thymio avança devagar e faz curvas para a esquerda ou para a direita conforme a inclinação lateral. A deteção de obstáculos, a marcha atrás, o vídeo e a condução em pista ficam para etapas posteriores. [Controlo simulado](03-controlo-simulado-inclinacao-stop.md) · [Plano de desenvolvimento](../plano.md#4-integração-física).
+Usar o Driver no telemóvel para conduzir um Thymio Wireless real a baixa velocidade, ligado ao PC pelo dongle USB e ao backend pelo Thymio Device Manager (TDM). Manter o controlo por inclinação nos dois sentidos de paisagem, a calibração do neutro e o STOP. Validar primeiro com as rodas levantadas. O ensaio de bancada pode ser feito com o Driver sozinho. Depois de armar no neutro, o Thymio avança devagar e faz curvas para a esquerda ou para a direita conforme a inclinação lateral. O vídeo tem um ensaio próprio. A deteção de obstáculos, a marcha atrás no modo físico e a condução em pista ficam para etapas posteriores. [Controlo simulado](03-controlo-simulado-inclinacao-stop.md) · [Vídeo WebRTC](03-video-webrtc.md) · [Plano de desenvolvimento](../plano.md#4-integração-física).
 
 O teste anterior confirmou que as rodas responderam a um comando enviado pelo dongle e pararam com um temporizador local. Falta validar o avanço contínuo, as curvas por inclinação e a paragem quando a ligação falha.
 
 ## Arranque e acesso
 
 - Manter `SMARTDRIVE_ROBOT_MODE=simulated` como valor por defeito. Selecionar explicitamente `thymio` para o ensaio físico e exigir `SMARTDRIVE_TDM_NODE_ID`. Confirmar o ID com `tdmclient list --tdmaddr=127.0.0.1` e o Thymio Suite aberto. Ligar o adaptador ao TDM em localhost e adquirir o controlo exclusivo do nó selecionado. [Cliente TDM da EPFL](https://github.com/epfl-mobots/tdm-python).
-- No modo físico, permitir um único Driver com autorização sobre o Thymio, mesmo que existam várias sessões. Exigir HTTPS para aceitar pedidos de marcha pela rede. Quem tiver acesso ao endereço pode entrar como Driver e pedir marcha. O identificador da sessão serve para emparelhar Driver e Camera. Para o primeiro ensaio no celular, usar HTTPS na rede local e manter o túnel público desligado.
+- No modo físico, permitir um único Driver com autorização sobre o Thymio, mesmo que existam várias sessões. Exigir HTTPS para aceitar pedidos de marcha pela rede. O identificador da sessão emparelha Driver e Camera. O acesso ao endereço HTTPS do ensaio físico tem de ficar reservado à equipa. [Arranque em modo físico](../ambiente.md#ensaio-físico-pelo-dongle).
 - Começar com os dois alvos a zero. Só mostrar o robô como pronto após o TDM confirmar a seleção do nó e o programa local confirmar que está ativo, desarmado e com alvos a zero. Se faltar o nó, estiver ocupado ou o programa falhar, indicar a causa e bloquear a marcha física. Uma reconexão repete esta verificação e exige novo rearme manual.
 
 ## Comandos e confirmação

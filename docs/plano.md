@@ -1,5 +1,7 @@
 # Plano de desenvolvimento
 
+A aplicação atual já inclui sessões, controlo simulado, vídeo WebRTC, vistas em ecrã inteiro e integração física pelo dongle. Os critérios abaixo incluem os ensaios e as proteções que ainda faltam validar ou implementar. [Guia de execução](ambiente.md).
+
 ## 1. Sessão e modos
 
 Implementar `main.py`, `health.py`, `session/manager.py` e o WebSocket. No frontend, ligar `App.tsx`, `Home.tsx` e as vistas Driver e Camera. Começar com o modo simulado e os dois papéis.
@@ -14,13 +16,13 @@ Implementar o protocolo de marcha, o cálculo das rodas, o adaptador simulado e 
 
 ## 3. Vídeo nos dois telemóveis
 
-Preparar HTTPS e implementar captura, sinalização, negociação WebRTC e reprodução inline. Testar com o iPhone 16 Pro em Camera. Confirmar no Driver a chegada efetiva de frames, a calibração e a condução por inclinação em modo simulado.
+Usar o HTTPS do ngrok para testar captura, sinalização, negociação WebRTC e reprodução inline. Testar com o iPhone 16 Pro em Camera. Confirmar no Driver a chegada de fotogramas, o ecrã inteiro, a calibração e a condução por inclinação em modo simulado. A paragem automática por perda de vídeo continua por implementar.
 
 **Concluído quando** o Driver vê a imagem da câmara traseira, consegue comandar o simulador e perde a autorização de marcha se a imagem congelar ou a Camera sair.
 
 ## 4. Integração física
 
-Identificar o nó pelo TDM e implementar o adaptador em `robot/thymio.py`. Carregar o programa Aseba com temporizador local e proteção por proximidade. Ajustar limites, direções e a renovação de comandos com as rodas levantadas. Validar a paragem antes de instalar o suporte da câmara e avançar para a pista.
+Identificar o nó pelo TDM e ensaiar o adaptador em `robot/thymio.py` e o temporizador local do programa Aseba. Ajustar limites, direções e a renovação de comandos com as rodas levantadas. Implementar e validar a proteção por proximidade antes de avançar para a pista.
 
 **Concluído quando** inclinação, STOP, perda do Driver, interrupção do dongle e obstáculo passam os ensaios de bancada. Depois, confirmar condução a baixa velocidade numa pista fechada.
 

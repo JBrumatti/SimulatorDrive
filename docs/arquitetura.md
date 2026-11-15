@@ -3,31 +3,31 @@
 ```mermaid
 flowchart LR
     D["Telemóvel · Driver"]
-    C["iPhone 16 Pro · Camera"]
+    C["Telemóvel · Camera"]
+    N["ngrok · endpoint HTTPS"]
     B["Computador · FastAPI"]
-    V["Processamento · OpenCV"]
     R["Thymio Wireless"]
     C -->|WebRTC · vídeo direto| D
-    D <-->|WebSocket · controlo, estado e alertas| B
-    C <-->|WebSocket · estado e sinalização| B
-    C -->|HTTPS · amostras JPEG| B
-    B -->|Último frame da sessão| V
-    V -->|Deteções| B
+    D <-->|HTTPS e WebSocket · controlo, estado e sinalização| N
+    C <-->|HTTPS e WebSocket · estado e sinalização| N
+    N <-->|Encaminhamento até localhost:8765| B
     B <-->|TDM e dongle USB Wireless| R
 ```
 
 ## Aplicação web
 
-React e TypeScript servem as duas funções a partir do mesmo URL. A página inicial pede um modo e um identificador de sessão. A vista Driver pede acesso à orientação através de um botão, recolhe a posição neutra para calibrar e converte a inclinação em `throttle` e `steering`. Mostra vídeo, estado e alertas, e mantém STOP acessível. A vista Camera pede acesso à câmara traseira e mostra se a transmissão está ativa.
+O FastAPI serve a aplicação React compilada, a API e o WebSocket na mesma origem. No computador, podes abrir a aplicação diretamente em localhost. Nos telemóveis, o ngrok fornece o URL HTTPS. [Guia de execução](ambiente.md).
+
+A página pede um modo e um identificador de sessão. O Driver calibra uma posição neutra e a app converte a inclinação em `throttle` e `steering`. O Driver mostra o estado da sessão e o vídeo, com **STOP** disponível também em ecrã inteiro. A Camera usa a câmara traseira quando disponível e mostra a pré-visualização.
 
 ## Controlo e paragem
 
-O FastAPI mantém a associação entre Driver e Camera em memória. Cada sessão simulada pode ter o seu próprio estado. No modo físico, um único Driver tem autorização de marcha sobre o Thymio selecionado. O backend converte os comandos em alvos para as rodas. O programa local no Thymio fiscaliza a renovação dos comandos e os sensores IR, incluindo no caso de o computador perder a comunicação com o dongle.
+O FastAPI mantém a associação entre Driver e Camera em memória. Cada sessão simulada tem o seu próprio estado. No modo físico, um único Driver pode ter autorização sobre o Thymio selecionado. O backend envia os alvos para as rodas pelo TDM. O programa local no robô usa um temporizador para parar as rodas se deixar de receber atualizações válidas.
 
-O arranque e a reconexão deixam a marcha desarmada. STOP, perda do Driver, ausência de comandos válidos ou perda do vídeo durante a condução por inclinação fazem parar e desarmar. Com vídeo e controlos restabelecidos, o operador rearma a marcha explicitamente. Os alertas de trânsito são informativos no MVP.
+A marcha fica desarmada no arranque e após uma reconexão. **STOP**, perda do Driver, perda de entrada de inclinação ou ausência de comandos válidos provocam a paragem. A interface assinala a falta de vídeo. O bloqueio da marcha por perda de vídeo e a proteção local por proximidade fazem parte do trabalho previsto. [Plano de desenvolvimento](plano.md).
 
 ## Vídeo e deteção
 
-O backend encaminha a sinalização WebRTC. O vídeo de condução segue diretamente entre os dois telemóveis na rede local. A Camera envia cópias JPEG para o computador a uma frequência inicial de 5 FPS, ajustável após medição. A análise usa o frame mais recente por sessão e descarta trabalho antigo para preservar a atualidade dos alertas.
+O WebSocket encaminha a sinalização WebRTC. A imagem segue diretamente entre Camera e Driver. O tráfego da página e do WebSocket passa pelo ngrok, enquanto a ligação de vídeo depende de os dispositivos se conseguirem alcançar. [Vídeo WebRTC](specs/03-video-webrtc.md).
 
-Para o primeiro detetor, usar um sinal STOP numa pista controlada. Começar por segmentar a cor vermelha em HSV e avaliar a forma. Decidir sobre um modelo treinado após medir falsos positivos e falhas. Semáforos e passadeiras ficam para etapas seguintes. [WebRTC](https://www.w3.org/TR/webrtc/), [Segmentação por cor no OpenCV](https://docs.opencv.org/4.x/df/d9d/tutorial_py_colorspaces.html)
+A etapa de visão prevê amostras JPEG da Camera, análise do frame mais recente de cada sessão e deteção inicial de sinais STOP por cor e forma. [Plano de alertas](plano.md#5-alertas-de-trânsito).

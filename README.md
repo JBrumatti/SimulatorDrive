@@ -1,34 +1,36 @@
 # Thymio SmartDrive
 
-Projeto académico de condução em primeira pessoa de um Thymio Wireless. Os dois telemóveis abrem a mesma aplicação web. O **Driver** conduz por inclinação, vê o vídeo e recebe alertas. A **Camera**, montada no Thymio, transmite pela câmara traseira. O computador gere a sessão, comunica com o robô por dongle USB Wireless e analisa amostras do vídeo.
+Aplicação web para conduzir um Thymio Wireless em primeira pessoa. No modo **Driver**, vês o vídeo, conduzes por inclinação e podes acionar o **STOP**. No modo **Camera**, um segundo telemóvel transmite a imagem da câmara traseira. Os dois modos têm uma vista em ecrã inteiro.
 
-A versão atual permite ligar Driver e Camera à mesma sessão por WebSocket e testar o giroscópio do Driver em modo simulado.
+O modo simulado permite testar a sessão, o vídeo e os comandos sem equipamento. O modo físico usa o Thymio Device Manager e um dongle USB Wireless ligado ao computador.
 
 ## Arrancar o projeto
 
-- [Desenvolvimento local](docs/ambiente.md#execução-no-computador) com FastAPI e Vite.
-- [HTTPS com ngrok](docs/ambiente.md#teste-do-giroscópio-por-https-com-ngrok) para testar no celular, inclusive por hotspot.
+Na raiz do repositório, com Python 3.10+ e Node.js 22.12+ instalados, prepara o frontend e arranca o simulador.
 
-## Estrutura
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+SMARTDRIVE_ROBOT_MODE=simulated .venv/bin/python -m uvicorn app.main:app --app-dir backend \
+  --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
+```
 
-| Caminho | Conteúdo previsto |
-| --- | --- |
-| `frontend/src/pages/` | Seleção de modo, Driver e Camera |
-| `frontend/src/components/` | Vídeo, alertas, estado da ligação e botão STOP |
-| `frontend/src/services/` | Sensores, protocolo, WebSocket, WebRTC e amostragem |
-| `backend/app/api/` e `backend/app/session/` | Entradas HTTP/WebSocket, validação e emparelhamento |
-| `backend/app/robot/` | Motor diferencial, paragens e adaptadores simulado e Thymio |
-| `backend/app/video/` e `backend/app/vision/` | Sinalização, receção de frames e deteção de sinais |
-| `robot/aseba/` | Programa de paragem e proteção local no robô |
-| `backend/tests/` | Local para os testes a adicionar por etapa |
-| `docs/` | Guias de desenvolvimento e integração |
+No computador, abre <http://127.0.0.1:8765>. Para usar a câmara e os sensores nos telemóveis, abre um túnel noutro terminal com o ngrok já autenticado.
+
+```bash
+ngrok http http://127.0.0.1:8765
+```
+
+Abre o mesmo URL HTTPS do ngrok nos dois telemóveis. Entra como **Camera** num e **Driver** no outro, usando o mesmo identificador de sessão. Na Camera, toca em **Ativar câmara**. O FastAPI serve a página, a API e o WebSocket na mesma porta. Neste fluxo, o Vite compila o frontend durante `npm run build`.
+
+O guia inclui os comandos para Windows, os ensaios de vídeo e inclinação e a configuração para o Thymio físico. [Guia de execução](docs/ambiente.md).
 
 ## Documentação
 
-- [Ambiente de desenvolvimento](docs/ambiente.md) — dependências, variáveis, HTTPS e ligação ao Thymio.
-- [Arquitetura](docs/arquitetura.md) — fluxos de controlo, vídeo e alertas.
-- [Protocolo](docs/protocolo.md) — contrato inicial entre React e FastAPI.
-- [Plano de desenvolvimento](docs/plano.md) — sequência de trabalho e critérios de conclusão.
-- [Validação](docs/validacao.md) — testes em bancada, latência e ensaio final.
-
-[Conversa de referência](https://chatgpt.com/share/6af703cb-9780-83eb-9c95-aa98bc1f4517)
+- [Arquitetura](docs/arquitetura.md) — aplicação, túnel, WebRTC e controlo do robô.
+- [Protocolo](docs/protocolo.md) — ligações e mensagens entre o frontend e o FastAPI.
+- [Testes do backend](backend/tests/README.md) — dependências e execução dos testes.
+- [Plano de desenvolvimento](docs/plano.md) — etapas e trabalho pendente.
+- [Validação](docs/validacao.md) — ensaios em bancada, latência e demonstração.
