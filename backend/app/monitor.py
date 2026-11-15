@@ -3,7 +3,6 @@
 from argparse import ArgumentParser
 from asyncio import sleep
 from contextlib import ExitStack, asynccontextmanager
-from ipaddress import IPv4Address
 from os import environ, name as os_name
 from pathlib import Path
 from socket import SO_REUSEADDR, SOL_SOCKET, socket
@@ -11,7 +10,7 @@ from socket import SO_REUSEADDR, SOL_SOCKET, socket
 import uvicorn
 from anyio import create_task_group, fail_after, move_on_after
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -44,17 +43,17 @@ async def monitor_lifespan(monitor_app: FastAPI):
 
 
 monitor = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=monitor_lifespan)
+monitor.add_middleware(TrustedHostMiddleware, allowed_hosts=[LOCAL_HOST, "localhost"])
 
 
-def monitor_origins(host: str, port: int) -> tuple[str, ...]:
+def monitor_origins(port: int) -> tuple[str, str]:
     suffix = f":{port}" if port != 80 else ""
-    hosts = (LOCAL_HOST, "localhost") if host == LOCAL_HOST else (host,)
-    return tuple(f"http://{name}{suffix}" for name in hosts)
+    return (f"http://{LOCAL_HOST}{suffix}", f"http://localhost{suffix}")
 
 
 @monitor.get("/")
 async def monitor_page(request: Request):
-    sources = " ".join(origin.replace("http://", "ws://") for origin in monitor_origins(*request.scope["server"]))
+    sources = " ".join(origin.replace("http://", "ws://") for origin in monitor_origins(request.scope["server"][1]))
     return FileResponse(STATIC_DIR / "index.html", headers={
         **NO_STORE,
         "Content-Security-Policy": (
@@ -96,7 +95,7 @@ async def send_updates(socket: WebSocket, updates: MonitorUpdates, panel: PanelC
 @monitor.websocket("/api/monitor/ws")
 async def monitor_socket(socket: WebSocket):
     origins = socket.headers.getlist("origin")
-    if len(origins) != 1 or origins[0] not in monitor_origins(*socket.scope["server"]):
+    if len(origins) != 1 or origins[0] not in monitor_origins(socket.scope["server"][1]):
         await socket.close(code=1008)
         return
     updates = socket.app.state.updates
@@ -138,29 +137,13 @@ async def monitor_socket(socket: WebSocket):
 monitor.mount("/monitor-assets", StaticFiles(directory=STATIC_DIR))
 
 
-def listener_application(monitor_port: int, lan_host: str | None = None, lan_client: str | None = None):
-    local_monitor = TrustedHostMiddleware(monitor, allowed_hosts=[LOCAL_HOST, "localhost"])
-    lan_monitor = TrustedHostMiddleware(monitor, allowed_hosts=[lan_host]) if lan_host else None
-
+def listener_application(monitor_port: int):
     async def route_listener(scope, receive, send):
         # ASGI's server address is from the bound socket, independent of request headers.
         address = scope.get("server")
-        if scope["type"] == "lifespan":
-            await monitor(scope, receive, send)
-        elif address and address[1] == monitor_port:
-            if lan_monitor is not None and address[0] == lan_host:
-                peer = scope.get("client")
-                if not peer or peer[0] != lan_client:
-                    if scope["type"] == "websocket":
-                        await send({"type": "websocket.close", "code": 1008})
-                    else:
-                        await PlainTextResponse("Acesso ao painel recusado.", status_code=403)(scope, receive, send)
-                    return
-                await lan_monitor(scope, receive, send)
-            else:
-                await local_monitor(scope, receive, send)
-        else:
-            await app(scope, receive, send)
+        is_monitor = scope["type"] == "lifespan" or (address and address[1] == monitor_port)
+        application = monitor if is_monitor else app
+        await application(scope, receive, send)
 
     return route_listener
 
@@ -169,37 +152,24 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--app-port", type=int, default=8765, help="Porta da aplicação dos telemóveis")
     parser.add_argument("--monitor-port", type=int, default=8766, help="Porta do painel local")
-    parser.add_argument("--monitor-lan-host", type=IPv4Address, help="IPv4 local adicional para o painel")
-    parser.add_argument("--monitor-lan-client", type=IPv4Address, help="IPv4 do único PC autorizado na rede")
     args = parser.parse_args()
     ports = (args.app_port, args.monitor_port)
     if len(set(ports)) != 2 or any(port < 1 or port > 65535 for port in ports):
         parser.error("Usa duas portas diferentes entre 1 e 65535.")
-    lan_addresses = (args.monitor_lan_host, args.monitor_lan_client)
-    if any(lan_addresses) and (not all(lan_addresses) or any(
-        addr.is_loopback or addr.is_unspecified or addr.is_multicast or addr == IPv4Address("255.255.255.255")
-        for addr in lan_addresses if addr is not None
-    )):
-        parser.error("Indica dois endereços IPv4 da rede para o painel e o PC autorizado.")
-    lan_host, lan_client = (str(addr) if addr is not None else None for addr in lan_addresses)
-    bindings = [(LOCAL_HOST, port) for port in ports]
-    if lan_host:
-        bindings.append((lan_host, args.monitor_port))
 
     config = uvicorn.Config(
-        listener_application(args.monitor_port, lan_host, lan_client),
-        proxy_headers=True, forwarded_allow_ips=LOCAL_HOST, lifespan="on",
+        listener_application(args.monitor_port), proxy_headers=True, forwarded_allow_ips=LOCAL_HOST, lifespan="on",
     )
     with ExitStack() as stack:
         listeners = []
-        for host, port in bindings:
+        for port in ports:
             listener = stack.enter_context(socket())
             if os_name != "nt":
                 listener.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
             try:
-                listener.bind((host, port))
+                listener.bind((LOCAL_HOST, port))
             except OSError as error:
-                raise SystemExit(f"Não foi possível abrir {host}:{port}: {error}") from error
+                raise SystemExit(f"Não foi possível abrir {LOCAL_HOST}:{port}: {error}") from error
             listeners.append(listener)
         print(
             f"Aplicação: http://{LOCAL_HOST}:{args.app_port} | Painel: http://{LOCAL_HOST}:{args.monitor_port}",
