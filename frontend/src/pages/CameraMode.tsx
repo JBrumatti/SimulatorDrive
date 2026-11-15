@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
+import { FullscreenView } from "../components/FullscreenView";
 import { VIDEO_FAILURE_MESSAGES, type VideoFailure } from "../services/webrtc";
 
 function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFailure }: {
@@ -83,16 +84,27 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
   }
 
   return (
-    <section className="video-panel" aria-label="Câmara">
-      {stream && <video ref={preview} autoPlay muted playsInline aria-label="Pré-visualização da câmara" />}
-      {stream && <p role="status">{driverConnected ? "Câmara ativa" : "À espera do Driver"}</p>}
-      {error && <p role="alert">{error}</p>}
-      {videoFailure && <p role="alert">{VIDEO_FAILURE_MESSAGES[videoFailure]}</p>}
-      <button className="primary" type="button" disabled={requesting || !!stream !== cameraStreaming}
-        onClick={stream ? stopCamera : startCamera}>
-        {stream ? "Desativar câmara" : requesting ? "A pedir acesso à câmara…" : "Ativar câmara"}
-      </button>
-    </section>
+    <FullscreenView role="camera" title="Pré-visualização da câmara" controls={
+      <div className="camera-controls">
+        <button className={stream ? "secondary" : "primary"} type="button"
+          disabled={requesting || !!stream !== cameraStreaming} onClick={stream ? stopCamera : startCamera}>
+          {stream ? "Desativar câmara" : requesting ? "A pedir acesso à câmara…" : "Ativar câmara"}
+        </button>
+        {videoFailure && <p className="error" role="alert">{VIDEO_FAILURE_MESSAGES[videoFailure]}</p>}
+      </div>
+    }>
+      {stream ? (
+        <>
+          <video ref={preview} autoPlay muted playsInline aria-label="Imagem da câmara local" />
+          <p className="feed-status" role="status">{driverConnected ? "Câmara ativa" : "À espera do Driver"}</p>
+        </>
+      ) : (
+        <div className="feed-message">
+          <strong role="status">Câmara desativada</strong>
+          {error && <p role="alert">{error}</p>}
+        </div>
+      )}
+    </FullscreenView>
   );
 }
 

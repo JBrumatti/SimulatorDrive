@@ -1,4 +1,5 @@
 import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
+import { FullscreenView } from "../components/FullscreenView";
 import { MotionStatus, type MotionStatusProps } from "../components/MotionStatus";
 import { VideoPanel } from "../components/VideoPanel";
 import type { TiltDrive } from "../hooks/useTiltDrive";
@@ -33,59 +34,70 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
   }[physical.phase];
   const canArm = !physical || physical.phase === "idle";
 
-  let instructions = "Ativa a inclinação com o celular na horizontal.";
+  let instructions = "Mantém o telemóvel na horizontal para conduzir.";
   if (tilt.input === "on") {
     if (!tilt.hasReading) {
-      instructions = "Sem leitura válida de inclinação. Coloca o celular na horizontal com a rotação do ecrã desbloqueada.";
+      instructions = "Sem leituras de inclinação. Desbloqueia a rotação e coloca o telemóvel na horizontal.";
     } else if (!tilt.calibrated) {
-      instructions = "Segura o celular como o vais usar em linha reta e toca em Calibrar neutro.";
+      instructions = "Segura o telemóvel na posição de marcha em linha reta e calibra.";
     } else if (tilt.phase === "idle" && !tilt.centered) {
       instructions = "Volta à posição neutra para armar.";
     } else if (tilt.phase === "armed") {
-      instructions = "Inclina o celular para conduzir.";
+      instructions = "Inclina o telemóvel para conduzir.";
     } else {
       instructions = "Neutro calibrado.";
     }
   }
 
   return (
-    <section className="motion-panel" aria-labelledby="tilt-title">
-      <h2 id="tilt-title">Controlo por inclinação</h2>
-      <p role="status"><strong>{physicalLabel || stateLabel}</strong></p>
-      <dl className="wheel-targets">
-        <div><dt>Roda esquerda</dt><dd>{robot.left?.toFixed(physical ? 0 : 2) ?? "—"}</dd></div>
-        <div><dt>Roda direita</dt><dd>{robot.right?.toFixed(physical ? 0 : 2) ?? "—"}</dd></div>
-      </dl>
-      {robot.stopReason && <p>Última paragem · {STOP_REASONS.get(robot.stopReason) ?? robot.stopReason}</p>}
-      {physical?.detail && <p role="status">{physical.detail}</p>}
-      <p role={tilt.error ? "alert" : undefined}>{tilt.error ?? instructions}</p>
-      {tilt.input !== "on" ? (
-        <button className="primary" type="button" onClick={tilt.activate} disabled={tilt.input === "requesting"}>
-          {tilt.input === "requesting" ? "A pedir acesso…" : "Ativar inclinação"}
-        </button>
-      ) : (
-        <div className="tilt-actions">
-          <button className="secondary" type="button" onClick={tilt.calibrate}
-            disabled={!tilt.hasReading || tilt.phase !== "idle"}>Calibrar neutro</button>
-          <button className="primary" type="button" onClick={tilt.arm}
-            disabled={!canArm || !tilt.hasReading || !tilt.calibrated || !tilt.centered || tilt.phase !== "idle"}>
-            Armar marcha
-          </button>
+    <section className="tilt-panel" aria-label="Controlo por inclinação">
+      <div className="tilt-setup">
+        <div>
+          <p className="tilt-state" role="status">{physicalLabel || stateLabel}</p>
+          <p className={tilt.error ? "error" : "hint"} role={tilt.error ? "alert" : undefined}>
+            {tilt.error ?? instructions}
+          </p>
         </div>
-      )}
+        {tilt.input !== "on" ? (
+          <button className="primary" type="button" onClick={tilt.activate} disabled={tilt.input === "requesting"}>
+            {tilt.input === "requesting" ? "A pedir acesso…" : "Ativar inclinação"}
+          </button>
+        ) : (
+          <div className="tilt-actions">
+            <button className="secondary" type="button" onClick={tilt.calibrate}
+              disabled={!tilt.hasReading || tilt.phase !== "idle"}>Calibrar neutro</button>
+            <button className="primary" type="button" onClick={tilt.arm}
+              disabled={!canArm || !tilt.hasReading || !tilt.calibrated || !tilt.centered || tilt.phase !== "idle"}>
+              Armar marcha
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="tilt-details">
+        <dl className="wheel-targets">
+          <div><dt>Roda esquerda</dt><dd>{robot.left?.toFixed(physical ? 0 : 2) ?? "—"}</dd></div>
+          <div><dt>Roda direita</dt><dd>{robot.right?.toFixed(physical ? 0 : 2) ?? "—"}</dd></div>
+        </dl>
+        {robot.stopReason && <p>Última paragem · {STOP_REASONS.get(robot.stopReason) ?? robot.stopReason}</p>}
+        {physical?.detail && <p role="status">{physical.detail}</p>}
+      </div>
     </section>
   );
 }
 
 export function DriverMode({ acknowledgment, sendSample, tilt, stream, videoFailure, ...session }:
   SessionViewProps & MotionStatusProps & { tilt: TiltDrive; stream: MediaStream | null; videoFailure: VideoFailure | null }) {
+  const status = session.connection.phase === "connected" ? session.connection.status : null;
+
   return (
     <ConnectionStatus {...session} role="driver">
-      {session.connection.phase === "connected" && (
+      {status && (
         <>
-          <VideoPanel stream={stream} cameraStreaming={session.connection.status.cameraStreaming}
-            videoFailure={videoFailure} />
-          <TiltControls tilt={tilt} robot={session.connection.status.robot} />
+          <FullscreenView role="driver" title="Visão da câmara" onStop={tilt.stop}
+            controls={<TiltControls tilt={tilt} robot={status.robot} />}>
+            <VideoPanel stream={stream} cameraConnected={status.cameraConnected}
+              cameraStreaming={status.cameraStreaming} videoFailure={videoFailure} />
+          </FullscreenView>
           <details className="gyro-diagnostic">
             <summary>Diagnóstico do giroscópio</summary>
             <MotionStatus acknowledgment={acknowledgment} sendSample={sendSample} />

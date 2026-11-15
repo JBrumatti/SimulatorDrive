@@ -62,23 +62,40 @@ function RemoteVideo({ stream }: { stream: MediaStream }) {
   return (
     <>
       <video ref={videoRef} autoPlay muted playsInline aria-label="Imagem da câmara remota" />
-      <p role="status">{status}</p>
-      {playBlocked && <button type="button" className="secondary" onClick={play}>Reproduzir vídeo</button>}
+      {status === "Vídeo em direto" && !playBlocked ? (
+        <p className="feed-status" role="status">{status}</p>
+      ) : (
+        <div className="feed-message">
+          <strong role="status">{playBlocked ? "Vídeo em pausa" : status}</strong>
+          {playBlocked && <button type="button" className="secondary" onClick={play}>Reproduzir vídeo</button>}
+        </div>
+      )}
     </>
   );
 }
 
-export function VideoPanel({ stream, cameraStreaming, videoFailure }: {
+export function VideoPanel({ stream, cameraConnected, cameraStreaming, videoFailure }: {
   stream: MediaStream | null;
+  cameraConnected: boolean;
   cameraStreaming: boolean;
   videoFailure: VideoFailure | null;
 }) {
+  if (stream) return <RemoteVideo key={stream.id} stream={stream} />;
+
+  let title = "Nenhuma câmara ligada";
+  let message = "Entra no modo Camera noutro dispositivo com o mesmo identificador de sessão.";
+  if (videoFailure) {
+    title = "Vídeo indisponível";
+    message = VIDEO_FAILURE_MESSAGES[videoFailure];
+  } else if (cameraConnected) {
+    title = cameraStreaming ? "A ligar vídeo" : "À espera da imagem";
+    message = cameraStreaming ? "" : "Ativa a câmara no outro dispositivo.";
+  }
+
   return (
-    <section className="video-panel" aria-label="Vídeo do Driver">
-      {stream ? <RemoteVideo key={stream.id} stream={stream} /> : (
-        <p role="status">{cameraStreaming && !videoFailure ? "A ligar vídeo" : "Vídeo indisponível"}</p>
-      )}
-      {videoFailure && <p role="alert">{VIDEO_FAILURE_MESSAGES[videoFailure]}</p>}
-    </section>
+    <div className="feed-message" role={videoFailure ? "alert" : "status"}>
+      <strong>{title}</strong>
+      {message && <p>{message}</p>}
+    </div>
   );
 }

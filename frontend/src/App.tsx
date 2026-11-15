@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { EmergencyStop } from "./components/EmergencyStop";
 import type { Connection } from "./components/ConnectionStatus";
 import { useTiltDrive } from "./hooks/useTiltDrive";
 import { CameraMode } from "./pages/CameraMode";
@@ -20,7 +19,6 @@ const ERROR_MESSAGES = new Map([
   ["role-in-use", "O papel escolhido já está ocupado nesta sessão."],
   ["invalid-message", "O servidor rejeitou uma mensagem da sessão."],
 ]);
-const thymioImage = new URL("./assets/thymio-wireless.webp", import.meta.url).href;
 
 export function App() {
   const activeSocket = useRef<WebSocket | null>(null);
@@ -166,22 +164,14 @@ export function App() {
   return (
     <div className={showStop ? "app has-stop" : "app"}>
       <header className="app-header">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true"><span /></span>
-          <span>Thymio <strong>SmartDrive</strong></span>
-        </div>
+        <span className="brand">Thymio <strong>SmartDrive</strong></span>
       </header>
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
           ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure} />
           : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample}
               tilt={tilt} stream={remoteStream} videoFailure={videoFailure} />}
-        <figure className="robot-figure">
-          <img src={thymioImage} alt="" width="1080" height="810" />
-          <figcaption>Thymio Wireless</figcaption>
-        </figure>
       </main>
-      {showStop && <EmergencyStop onStop={tilt.stop} />}
     </div>
   );
 }

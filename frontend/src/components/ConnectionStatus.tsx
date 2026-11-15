@@ -27,16 +27,15 @@ export function ConnectionStatus({ sessionId, role, connection, onLeave, childre
   const otherConnected = role === "driver" ? status?.cameraConnected : status?.driverConnected;
 
   return (
-    <section className="panel" aria-labelledby="view-title">
-      <div className="view-heading">
-        <span className={`role-icon ${role}`} aria-hidden="true" />
-        <h1 id="view-title">{ROLE_LABELS[role]}</h1>
-      </div>
-      <dl className="session-details">
+    <section className="session" aria-labelledby="view-title">
+      <header className="session-heading">
         <div>
-          <dt>Sessão</dt>
-          <dd className="session-id">{sessionId}</dd>
+          <h1 id="view-title">{ROLE_LABELS[role]}</h1>
+          <p className="session-id">Sessão <strong>{sessionId}</strong></p>
         </div>
+        <button className="secondary" type="button" onClick={onLeave}>Sair da sessão</button>
+      </header>
+      <dl className="session-details">
         <div>
           <dt>Ligação ao servidor</dt>
           <dd>
@@ -46,7 +45,7 @@ export function ConnectionStatus({ sessionId, role, connection, onLeave, childre
             </span>
           </dd>
         </div>
-        <div className="peer-row">
+        <div>
           <dt>Dispositivo {ROLE_LABELS[otherRole]}</dt>
           <dd>
             <span className={`status${otherConnected ? " connected" : ""}`} role="status">
@@ -64,7 +63,6 @@ export function ConnectionStatus({ sessionId, role, connection, onLeave, childre
         <p className="error" role="alert">{connection.message}</p>
       )}
       {children}
-      <button className="secondary" type="button" onClick={onLeave}>Sair</button>
     </section>
   );
 }
