@@ -2,7 +2,7 @@ from asyncio import create_task
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.staticfiles import StaticFiles
 
 from .api import health, websocket
@@ -34,6 +34,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Thymio SmartDrive", lifespan=lifespan)
 app.include_router(health.router, prefix="/api")
 app.include_router(websocket.router, prefix="/api")
+
+# Keep unmatched WebSockets out of the HTTP-only static frontend.
+@app.websocket("/{path:path}")
+async def reject_unknown_socket(socket: WebSocket):
+    await socket.close(code=1008)
+
 
 frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if (frontend_dist / "index.html").is_file():

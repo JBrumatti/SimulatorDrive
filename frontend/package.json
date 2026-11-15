@@ -6,9 +6,7 @@
   "engines": { "node": "^20.19.0 || >=22.12.0" },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "dev:lan": "vite --mode lan",
-    "dev:lan:https": "vite --mode lan-https",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --config vite.monitor.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

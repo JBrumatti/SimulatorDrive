@@ -70,16 +70,16 @@ Abre o URL **HTTPS** mostrado pelo ngrok nos dois telemóveis. Se a página de a
 3. No outro telemóvel, abre o mesmo URL, entra como **Driver** com o mesmo identificador e confirma **Vídeo em direto**.
 4. Em cada modo, toca em **Ecrã inteiro**. No Driver, roda o telemóvel para a horizontal se aparecer a indicação. Confirma que **STOP** e **Sair do ecrã inteiro** estão acessíveis.
 
-O vídeo WebRTC segue diretamente entre os dispositivos. Se ambos aparecem ligados mas falta vídeo, verifica as permissões da câmara e se a rede permite comunicação entre clientes. Depois, desativa e volta a ativar a câmara. A variável opcional `VITE_SMARTDRIVE_STUN_URL`, definida antes da compilação, permite indicar um servidor STUN para ajudar os dispositivos a estabelecer a ligação direta. [Detalhes do vídeo](specs/03-video-webrtc.md).
+O vídeo WebRTC segue diretamente entre os dispositivos. Se ambos aparecem ligados mas falta vídeo, verifica as permissões da câmara e se a rede permite comunicação entre clientes. Depois, desativa e volta a ativar a câmara. A variável opcional `VITE_SMARTDRIVE_STUN_URL`, definida antes da compilação, permite indicar um servidor STUN para ajudar os dispositivos a estabelecer a ligação direta. [Detalhes do vídeo](protocolo.md#sinalização-webrtc).
 
 ### Giroscópio e marcha simulada
 
 - Para verificar o giroscópio, entra como **Driver**, abre **Diagnóstico do giroscópio** e toca em **Ativar giroscópio**. Aceita a permissão se for pedida e roda o telemóvel. Confirma **Dados recebidos pelo PC** na interface e `Giroscopio sessao=…` no terminal do FastAPI.
-- Para testar o controlo, desbloqueia a rotação, segura o telemóvel na horizontal e toca em **Ativar inclinação**, **Calibrar neutro** e **Armar marcha**. Inclina o telemóvel e observa os alvos das rodas na vista normal. Toca em **STOP** e confirma a paragem e os dois alvos a zero. [Controlo simulado](specs/03-controlo-simulado-inclinacao-stop.md).
+- Para testar o controlo, desbloqueia a rotação, segura o telemóvel na horizontal e toca em **Ativar inclinação**, **Calibrar neutro** e **Armar marcha**. Inclina o telemóvel e observa os alvos das rodas na vista normal. Toca em **STOP** e confirma a paragem e os dois alvos a zero. [Controlo simulado](protocolo.md#comandos-e-estado).
 
 ## Painel do servidor
 
-Com o frontend compilado, usa o comando abaixo a partir da raiz do projeto para arrancar a aplicação dos telemóveis e o painel no mesmo processo. Se outro servidor já estiver a usar a porta 8765, encerra esse processo antes de arrancar. A opção `--app-port` permite escolher outra porta para a aplicação e `--monitor-port` escolhe a do painel.
+Corre `npm run build` em `frontend/` para compilar a aplicação dos telemóveis e o módulo de vídeo do painel. Depois usa o comando abaixo a partir da raiz do projeto para arrancar as duas aplicações no mesmo processo. Se outro servidor já estiver a usar a porta 8765, encerra esse processo antes de arrancar. A opção `--app-port` permite escolher outra porta para a aplicação e `--monitor-port` escolhe a do painel.
 
 ```bash
 mkdir -p certs
@@ -87,11 +87,21 @@ SMARTDRIVE_ROBOT_MODE=simulated .venv/bin/python -u -m backend.app.monitor \
   2>&1 | tee -a certs/thymio-bancada.log
 ```
 
-Abre <http://127.0.0.1:8766> no computador. Mantém o ngrok apontado à porta da aplicação dos telemóveis, `8765` por defeito. As duas portas escutam em localhost e a API do painel é servida na mesma porta que o painel.
+Abre <http://127.0.0.1:8766> no computador. Mantém o ngrok apontado à porta da aplicação dos telemóveis, `8765` por defeito. As duas portas escutam em localhost. A página, os recursos e o WebSocket do painel são servidos pela porta 8766.
 
-O painel atualiza automaticamente o estado das sessões, das ligações e do Thymio. **Vídeo em direto** confirma que o Driver reportou fotogramas recebidos. As amostras do giroscópio aparecem quando o diagnóstico está ativo. O log segue as últimas 30 linhas de `certs/thymio-bancada.log`, e o botão **Pausar log** mantém o texto atual para leitura.
+Ao ligar ou voltar a ligar, o painel recebe o estado atual das sessões, do Thymio e as últimas 30 linhas de `certs/thymio-bancada.log`. A seguir recebe apenas alterações, pelo WebSocket. **Pausar log** fixa o texto para leitura enquanto o restante painel continua a atualizar. **Retomar log** mostra as linhas mais recentes.
 
-Em PowerShell, define `$env:SMARTDRIVE_ROBOT_MODE = 'simulated'` e corre `.\.venv\Scripts\python.exe -u -m backend.app.monitor`. Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho. Para usar o painel num ensaio físico, mantém as definições e a política de acesso descritas na secção seguinte ao arrancar o módulo `backend.app.monitor`.
+Seleciona uma sessão e clica em **Ver câmara**. A Camera tem de estar a capturar no telemóvel. O painel recebe vídeo por uma ligação WebRTC própria, mesmo quando só a Camera está ligada. O estado **Camera ↔ Driver** continua a mostrar o que o Driver reporta. A secção **Pré-visualização no PC** mostra o estado dos fotogramas recebidos no painel. Para o primeiro ensaio, usa a mesma rede Wi-Fi no PC e no telemóvel. Se a ligação de vídeo falhar com a captura ativa, usa **Tentar novamente**.
+
+No Windows, usa PowerShell 7 para gravar o log em UTF-8. [Referência do Tee-Object](https://learn.microsoft.com/pt-br/powershell/module/microsoft.powershell.utility/tee-object?view=powershell-7.5).
+
+```powershell
+New-Item -ItemType Directory -Force -Path certs | Out-Null
+$env:SMARTDRIVE_ROBOT_MODE = 'simulated'
+.\.venv\Scripts\python.exe -u -m backend.app.monitor 2>&1 | Tee-Object -FilePath .\certs\thymio-bancada.log -Append
+```
+
+Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho. Para usar o painel num ensaio físico, mantém as definições e a política de acesso descritas na secção seguinte ao arrancar o módulo `backend.app.monitor`.
 
 ## Ensaio físico pelo dongle
 
@@ -112,7 +122,7 @@ O modo físico requer acesso HTTPS reservado à equipa. O identificador da sess�
    ngrok http http://127.0.0.1:8765 --traffic-policy-file caminho-da-politica.yml
    ```
 
-5. Calibra na horizontal, arma no neutro e verifica os alvos das rodas. Com a velocidade base padrão, o neutro pede `40 / 40`. Verifica a viragem para os dois lados e o **STOP** com as rodas levantadas. Confirma visualmente a paragem nos ensaios de perda de ligação. [Ensaio físico completo](specs/04-integracao-thymio-dongle.md).
+5. Calibra na horizontal, arma no neutro e verifica os alvos das rodas. Com a velocidade base padrão, o neutro pede `40 / 40`. Verifica a viragem para os dois lados e o **STOP** com as rodas levantadas. Confirma visualmente a paragem nos ensaios de perda de ligação. [Ensaios de bancada](validacao.md#funcionalidades-atuais).
 
 ## Configuração
 

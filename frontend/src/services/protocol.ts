@@ -51,6 +51,20 @@ export type Signal =
   | { type: "offer" | "answer"; pairId: string; sdp: string }
   | { type: "ice-candidate"; pairId: string; candidate: RTCIceCandidateInit };
 
+type PreviewMessage =
+  | { type: "preview-start" | "preview-stop"; previewId: string }
+  | { type: "preview-signal"; signal: Signal };
+
+export function toPreviewSignal({ type, pairId, ...payload }: Signal) {
+  return { type: `preview-${type}`, previewId: pairId, ...payload };
+}
+
+export function fromPreviewSignal(message: Record<string, unknown>): Signal | null {
+  const { type, previewId } = message;
+  if (type !== "preview-offer" && type !== "preview-answer" && type !== "preview-ice-candidate") return null;
+  return parseSignal({ ...message, type: type.slice("preview-".length), pairId: previewId });
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -93,7 +107,7 @@ function parseSignal(message: Record<string, unknown>): Signal | null {
   return { type, pairId, candidate: { candidate: value, sdpMid, sdpMLineIndex, usernameFragment } };
 }
 
-export function parseServerMessage(data: string): SessionStatus | SessionError | MotionAck | Signal | null {
+export function parseServerMessage(data: string): SessionStatus | SessionError | MotionAck | Signal | PreviewMessage | null {
   try {
     const message: unknown = JSON.parse(data);
     if (!isRecord(message)) return null;
@@ -111,7 +125,12 @@ export function parseServerMessage(data: string): SessionStatus | SessionError |
         command: typeof message.command === "string" ? message.command : undefined,
       };
     }
-    return parseSignal(message);
+    if ((message.type === "preview-start" || message.type === "preview-stop")
+      && typeof message.previewId === "string" && message.previewId) {
+      return { type: message.type, previewId: message.previewId };
+    }
+    const preview = fromPreviewSignal(message);
+    return preview ? { type: "preview-signal", signal: preview } : parseSignal(message);
   } catch {
     return null;
   }

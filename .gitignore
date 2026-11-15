@@ -4,6 +4,11 @@ __pycache__/
 *.py[cod]
 node_modules/
 dist/
+/frontend/dist-monitor/
 .env
 certs/
 .DS_Store
+
+/backend/tests/
+/frontend/tests/
+/docs/specs/

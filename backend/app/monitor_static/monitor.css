@@ -101,3 +101,10 @@ button:focus-visible, pre:focus-visible { outline: 2px solid var(--red); outline
   .links > div + div { border-inline-start: 0; border-top: 1px solid var(--line); }
   .panel-heading { gap: 0.5rem; }
 }
+
+.session-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.45rem; }
+.preview { border-top: 1px solid var(--line); }
+.preview video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: min(56dvh, 32rem); background: var(--ink); object-fit: contain; }
+[data-field="select"][aria-pressed="true"] { border-color: var(--ink); }
+.preview-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.7rem; padding: 0.75rem 1.05rem; }
+.preview-info .signal { margin-top: 0.2rem; font-size: 0.84rem; }

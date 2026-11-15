@@ -1,4 +1,5 @@
 from asyncio import Queue, TimerHandle, get_running_loop
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from uuid import uuid4
 
@@ -6,6 +7,7 @@ from ..api.protocol import session_status
 from ..robot.controller import PhysicalController
 from ..robot.motors import wheel_targets
 from ..robot.simulated import SimulatedRobot
+from ..video.preview import PreviewRelay
 
 WATCHDOG_SECONDS = 0.3
 
@@ -15,6 +17,7 @@ class Session:
     participants: dict[str, Queue[dict[str, object]]] = field(default_factory=dict)
     pair_id: str | None = None
     camera_streaming: bool = False
+    capture_id: str | None = None
     driver_video: str | None = None
     driver_motion: dict[str, object] | None = None
     last_drive_at: int | None = None
@@ -23,6 +26,7 @@ class Session:
     physical: PhysicalController | None = None
     stop_reason: str | None = None
     arm_id: str | None = None
+    monitor_changed: Callable[[], None] = field(default=lambda: None, repr=False)
     _latest_seq: int = -1
     _deadline: float = 0
     _watchdog: TimerHandle | None = None
@@ -31,6 +35,7 @@ class Session:
         if self.camera_streaming == streaming:
             return
         self.camera_streaming = streaming
+        self.capture_id = uuid4().hex if streaming else None
         self.driver_video = None
         if not streaming and self.pair_id is not None:
             self.pair_id = uuid4().hex
@@ -111,6 +116,7 @@ class Session:
                 participant.put_nowait({**status, "armId": arm_id})
             else:
                 participant.put_nowait(status)
+        self.monitor_changed()
 
 
 class SessionManager:
@@ -119,8 +125,11 @@ class SessionManager:
     def __init__(self) -> None:
         self._sessions: dict[str, Session] = {}
         self.physical: PhysicalController | None = None
+        self.monitor_changed: Callable[[], None] = lambda: None
+        self.preview: PreviewRelay | None = None
 
     def publish_status(self):
+        self.monitor_changed()
         for session in self._sessions.values():
             session.publish_status()
 
@@ -136,6 +145,7 @@ class SessionManager:
                 "driverConnected": "driver" in session.participants,
                 "cameraConnected": "camera" in session.participants,
                 "cameraStreaming": session.camera_streaming,
+                "captureId": session.capture_id,
                 "video": session.driver_video,
                 "motion": session.driver_motion,
                 "lastDriveAt": session.last_drive_at,
@@ -149,10 +159,16 @@ class SessionManager:
             })
         return result
 
+    def active_camera(self, session_id: str) -> Queue | None:
+        session = self._sessions.get(session_id)
+        if session is not None and session.camera_streaming:
+            return session.participants.get("camera")
+        return None
+
     def join(self, session_id: str, role: str) -> Session | None:
         session = self._sessions.get(session_id)
         if session is None:
-            session = Session(physical=self.physical)
+            session = Session(physical=self.physical, monitor_changed=self.monitor_changed)
             self._sessions[session_id] = session
         if role in session.participants:
             return None
@@ -176,6 +192,7 @@ class SessionManager:
         session.driver_video = None
         if role == "camera":
             session.camera_streaming = False
+            session.capture_id = None
         else:
             session.driver_motion = None
             session.last_drive_at = None
@@ -188,3 +205,4 @@ class SessionManager:
 
         if not session.participants:
             del self._sessions[session_id]
+        self.monitor_changed()

@@ -1,3 +1,5 @@
+import { createPreview } from "./preview.js";
+
 const element = (id) => document.getElementById(id);
 const setText = (node, value) => {
   const text = String(value);
@@ -32,7 +34,12 @@ const STOP_REASONS = {
 };
 
 let followsLog = true;
-let lastSessions = null;
+const sessionCards = new Map();
+let selectedId = null;
+let wantsPreview = false;
+let requestedCapture = null;
+let previewState = "closed";
+let panelReady = false;
 
 function signal(node, label, tone = "idle") {
   setText(node, label);
@@ -43,11 +50,15 @@ function stopReason(reason) {
   return reason ? STOP_REASONS[reason] ?? reason : "—";
 }
 
-function renderSession(session) {
-  const card = element("session-template").content.cloneNode(true);
+function updateSession(card, session) {
   const field = (name) => card.querySelector(`[data-field="${name}"]`);
 
   setText(field("id"), session.id);
+  const select = field("select");
+  const selected = session.id === selectedId;
+  setText(select, selected ? "Selecionada" : "Selecionar");
+  select.setAttribute("aria-pressed", String(selected));
+  select.setAttribute("aria-label", `Selecionar sessão ${session.id}`);
   signal(field("drive"), DRIVE_PHASES[session.drivePhase], session.drivePhase === "armed" ? "active" : "idle");
   signal(field("driver"), session.driverConnected ? "Ligado" : "Desligado", session.driverConnected ? "active" : "idle");
   signal(field("camera"), session.cameraConnected ? "Ligada" : "Desligada", session.cameraConnected ? "active" : "idle");
@@ -72,31 +83,49 @@ function renderSession(session) {
     field("rotation").hidden = false;
   } else {
     setText(field("motion"), "Sem amostras");
+    field("rotation").hidden = true;
   }
   setText(field("lastDrive"), timeOf(session.lastDriveAt));
 
-  if (robot.mode === "simulated") {
+  const simulated = robot.mode === "simulated";
+  field("wheelsGroup").hidden = field("stopGroup").hidden = !simulated;
+  if (simulated) {
     setText(field("wheels"), `${robot.left.toFixed(2)} / ${robot.right.toFixed(2)}`);
     setText(field("stop"), stopReason(robot.stopReason));
-  } else {
-    field("wheelsGroup").hidden = true;
-    field("stopGroup").hidden = true;
   }
-  return card;
 }
 
-function renderSessions(sessions) {
-  const signature = JSON.stringify(sessions);
-  if (signature === lastSessions) return;
-  lastSessions = signature;
-  if (sessions.length) {
-    element("sessions").replaceChildren(...sessions.map(renderSession));
-    return;
+function renderSessions(ordered) {
+  const list = element("sessions");
+  const view = element("preview");
+  if (selectedId === null && ordered.length) selectedId = ordered[0].id;
+  for (const [id, card] of sessionCards) {
+    if (!sessions.has(id)) {
+      card.remove();
+      sessionCards.delete(id);
+    }
   }
-  const empty = document.createElement("p");
-  empty.className = "empty";
-  empty.textContent = "Nenhuma sessão ativa. Entra como Driver ou Camera para acompanhar a ligação.";
-  element("sessions").replaceChildren(empty);
+  let next = list.firstElementChild;
+  for (const session of ordered) {
+    let card = sessionCards.get(session.id);
+    if (!card) {
+      card = element("session-template").content.firstElementChild.cloneNode(true);
+      card.querySelector('[data-field="select"]').addEventListener("click", () => selectSession(session.id));
+      sessionCards.set(session.id, card);
+    }
+    updateSession(card, session);
+    if (card !== next) list.insertBefore(card, next);
+    next = card.nextElementSibling;
+  }
+  const empty = element("sessions-empty");
+  empty.hidden = ordered.length > 0;
+  setText(empty, "Nenhuma sessão ativa. Entra como Driver ou Camera para acompanhar a ligação.");
+  const owner = sessionCards.get(selectedId) ?? element("preview-home");
+  if (view.parentElement !== owner) owner.append(view);
+  view.hidden = selectedId === null;
+  const title = sessions.has(selectedId) ? "Pré-visualização no PC" : `Sessão ${selectedId}`;
+  setText(element("preview-title"), title);
+  reconcilePreview();
 }
 
 function renderRobot(robot) {
@@ -120,64 +149,190 @@ function renderRobot(robot) {
   setText(element("thymio-stop"), stopReason(robot.stopReason));
 }
 
-async function getStatus(path) {
-  const response = await fetch(path, { signal: AbortSignal.timeout(4000), cache: "no-store" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+const sessions = new Map();
+let currentLog = null;
+let retryMs = 500;
+let activeSocket = null;
+
+const PREVIEW_LABELS = {
+  connecting: ["A ligar vídeo"],
+  playing: ["Vídeo em direto", "active"],
+  blocked: ["Reprodução em pausa"],
+  busy: ["A câmara já está aberta noutra aba", "error"],
+  failed: ["Falha no vídeo", "error"],
+  disconnected: ["Ligação ao painel interrompida", "error"],
+  "camera-offline": ["Camera desligada"],
+  "capture-off": ["Captura desativada"],
+  "capture-on": ["Captura ativa"],
+};
+
+const preview = createPreview({
+  video: element("preview-video"),
+  send(message) {
+    if (!panelReady || activeSocket?.readyState !== WebSocket.OPEN) return false;
+    activeSocket.send(JSON.stringify(message));
+    return true;
+  },
+  onChange(status) {
+    previewState = status;
+    renderPreviewStatus();
+  },
+});
+
+function renderPreviewStatus() {
+  const session = sessions.get(selectedId);
+  let status = previewState;
+  if (!panelReady) status = "disconnected";
+  else if (!session?.cameraConnected) status = "camera-offline";
+  else if (!session.cameraStreaming || status === "camera-unavailable") status = "capture-off";
+  else if (!wantsPreview || status === "closed") status = "capture-on";
+
+  signal(element("preview-status"), ...PREVIEW_LABELS[status]);
+  element("preview-open").hidden = wantsPreview;
+  element("preview-close").hidden = !wantsPreview;
+  element("preview-play").hidden = status !== "blocked";
+  element("preview-retry").hidden = !wantsPreview || (status !== "failed" && status !== "busy");
 }
 
-async function refreshStatus() {
-  try {
-    const { server, robot, sessions } = await getStatus("/api/monitor");
-    renderRobot(robot);
-    renderSessions(sessions);
-    setText(element("robot-mode"), server.robotMode === "thymio" ? "Thymio Wireless" : "Simulado");
-    setText(element("session-count"), sessions.length);
-    const devices = sessions.reduce((count, session) => count + Number(session.driverConnected) + Number(session.cameraConnected), 0);
-    setText(element("device-count"), devices);
-    setText(element("server-updated"), `Última atualização às ${timeOf(server.updatedAt)}`);
-    signal(element("server-live"), "Servidor ligado", "active");
-  } catch {
-    signal(element("server-live"), "Ligação ao painel interrompida", "error");
+function reconcilePreview() {
+  const capture = wantsPreview && panelReady ? sessions.get(selectedId)?.captureId ?? null : null;
+  if (capture !== requestedCapture) {
+    requestedCapture = capture;
+    if (capture === null) preview.close();
+    else preview.open(selectedId);
   }
+  renderPreviewStatus();
 }
 
-async function refreshLog() {
-  if (!followsLog) return;
+function selectSession(id) {
+  if (selectedId === id) return;
+  wantsPreview = false;
+  reconcilePreview();
+  selectedId = id;
+  renderSessions(orderedSessions());
+}
+
+function orderedSessions() {
+  return [...sessions.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+element("preview-open").addEventListener("click", () => {
+  wantsPreview = true;
+  reconcilePreview();
+  element("preview-close").focus();
+});
+element("preview-close").addEventListener("click", () => {
+  wantsPreview = false;
+  reconcilePreview();
+  element("preview-open").focus();
+});
+element("preview-retry").addEventListener("click", () => {
+  requestedCapture = null;
+  reconcilePreview();
+  element("preview-close").focus();
+});
+element("preview-play").addEventListener("click", () => {
+  preview.play();
+  element("preview-close").focus();
+});
+
+function updateSummary({ robotMode, robot, updatedAt }, sessionsChanged) {
+  if (robotMode !== undefined) {
+    setText(element("robot-mode"), robotMode === "thymio" ? "Thymio Wireless" : "Simulado");
+  }
+  if (robot !== undefined) renderRobot(robot);
+  if (sessionsChanged) {
+    const ordered = orderedSessions();
+    renderSessions(ordered);
+    const devices = ordered.reduce((count, session) => count + Number(session.driverConnected) + Number(session.cameraConnected), 0);
+    setText(element("session-count"), ordered.length);
+    setText(element("device-count"), devices);
+  }
+  setText(element("server-updated"), `Última atualização às ${timeOf(updatedAt)}`);
+}
+
+function renderLog() {
+  if (!followsLog || !currentLog) return;
   const heading = element("log-status");
   const output = element("log-lines");
-  try {
-    const log = await getStatus("/api/monitor/log");
-    if (!followsLog) return;
-    setText(element("log-source"), log.source);
-    if (log.state === "missing") {
-      setText(output, "O ficheiro de log ainda não existe.");
-      setText(heading, "À espera de novas escritas");
-      return;
-    }
-    if (log.state === "unreadable") {
-      setText(output, "O servidor não conseguiu ler o ficheiro de log.");
-      setText(heading, "Falha de leitura");
-      return;
-    }
-    setText(output, log.lines.length ? log.lines.join("\n") : "O ficheiro existe e está vazio.");
-    output.scrollTop = output.scrollHeight;
-    const updated = `A seguir · Última escrita ${dateTime.format(log.modifiedAt)}`;
-    setText(heading, log.limited ? `${updated} · Conteúdo limitado pelo tamanho das linhas` : updated);
-  } catch {
-    if (followsLog) setText(heading, "Não foi possível atualizar o log");
+  const log = currentLog;
+  setText(element("log-source"), log.source);
+  if (log.state === "missing") {
+    setText(output, "O ficheiro de log ainda não existe.");
+    setText(heading, "À espera de novas escritas");
+    return;
   }
+  if (log.state === "unreadable") {
+    setText(output, "O servidor não conseguiu ler o ficheiro de log.");
+    setText(heading, "Falha de leitura");
+    return;
+  }
+  setText(output, log.lines.length ? log.lines.join("\n") : "O ficheiro existe e está vazio.");
+  output.scrollTop = output.scrollHeight;
+  const updated = `A seguir · Última escrita ${dateTime.format(log.modifiedAt)}`;
+  setText(heading, log.limited ? `${updated} · Conteúdo limitado pelo tamanho das linhas` : updated);
+}
+
+function applySnapshot(message) {
+  sessions.clear();
+  for (const session of message.sessions) sessions.set(session.id, session);
+  currentLog = message.log;
+  updateSummary(message, true);
+  renderLog();
+}
+
+function applyDelta(message) {
+  if (message.sessions) {
+    for (const id of message.sessions.remove) sessions.delete(id);
+    for (const session of message.sessions.upsert) sessions.set(session.id, session);
+  }
+  updateSummary(message, !!message.sessions);
+  if (!message.log) return;
+  const change = message.log;
+  if (change.kind === "replace") {
+    currentLog = change.value;
+  } else {
+    currentLog = {
+      ...currentLog, lines: [...currentLog.lines.slice(change.drop), ...change.lines],
+      modifiedAt: change.modifiedAt, limited: change.limited,
+    };
+  }
+  renderLog();
 }
 
 element("log-follow").addEventListener("click", (event) => {
   followsLog = !followsLog;
   setText(event.currentTarget, followsLog ? "Pausar log" : "Retomar log");
-  setText(element("log-status"), followsLog ? "A atualizar" : "Em pausa");
+  if (followsLog) renderLog();
+  else setText(element("log-status"), "Em pausa");
 });
 
-async function refresh() {
-  await Promise.all([refreshStatus(), refreshLog()]);
-  window.setTimeout(refresh, 1000);
+function connect() {
+  const url = new URL("/api/monitor/ws", window.location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  const socket = activeSocket = new WebSocket(url);
+  let ready = false;
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(data);
+    if (!ready && message.type === "snapshot") {
+      ready = panelReady = true;
+      applySnapshot(message);
+      retryMs = 500;
+      signal(element("server-live"), "Servidor ligado", "active");
+    } else if (ready && message.type === "delta") {
+      applyDelta(message);
+    } else if (ready && message.type.startsWith("preview-")) {
+      preview.receive(message);
+    }
+  };
+  socket.onclose = () => {
+    activeSocket = null;
+    panelReady = false;
+    reconcilePreview();
+    signal(element("server-live"), "Ligação ao painel interrompida", "error");
+    window.setTimeout(connect, retryMs);
+    retryMs = Math.min(retryMs * 2, 5_000);
+  };
 }
 
-void refresh();
+connect();

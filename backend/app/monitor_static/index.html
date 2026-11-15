@@ -42,8 +42,24 @@
         <div class="panel-heading">
           <h2 id="sessions-title">Sessões</h2>
         </div>
-        <div id="sessions">
-          <p class="empty">A aguardar dados das sessões.</p>
+        <div id="sessions"></div>
+        <p id="sessions-empty" class="empty">A aguardar dados das sessões.</p>
+        <div id="preview-home">
+          <section id="preview" class="preview" aria-labelledby="preview-title" hidden>
+            <div class="preview-heading">
+              <div class="preview-info">
+                <h3 id="preview-title">Pré-visualização no PC</h3>
+                <p id="preview-status" class="signal" role="status"></p>
+              </div>
+              <div class="session-actions">
+                <button id="preview-open" type="button">Ver câmara</button>
+                <button id="preview-close" type="button" hidden>Fechar câmara</button>
+                <button id="preview-play" type="button" hidden>Reproduzir vídeo</button>
+                <button id="preview-retry" type="button" hidden>Tentar novamente</button>
+              </div>
+            </div>
+            <video id="preview-video" aria-label="Imagem da câmara no PC" autoplay muted playsinline hidden></video>
+          </section>
         </div>
       </section>
 
@@ -64,7 +80,10 @@
       <article class="session-card">
         <header class="session-heading">
           <h3 data-field="id"></h3>
-          <span class="tag" data-field="drive"></span>
+          <div class="session-actions">
+            <span class="tag" data-field="drive"></span>
+            <button type="button" data-field="select" aria-pressed="false">Selecionar</button>
+          </div>
         </header>
         <dl class="links">
           <div><dt>Driver ↔ PC</dt><dd class="signal" data-field="driver"></dd></div>

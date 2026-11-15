@@ -6,6 +6,7 @@ from anyio import CancelScope, create_task_group
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
 from ..session.manager import Session, SessionManager
+from ..video.preview import PreviewRelay
 from ..video.signaling import parse_signal
 from .protocol import (
     CLIENT_ROLES, ROLES, SESSION_ID_PATTERN, VIDEO_STATES, decode_client_message, parse_drive, parse_motion_sample,
@@ -52,6 +53,7 @@ def handle_control(
         accepted = session.drive(*drive)
         if accepted:
             session.last_drive_at = int(time() * 1000)
+            session.monitor_changed()
     elif kind == "stop" and message.get("reason") in ("operator", "input-unavailable"):
         accepted = session.stop(message["reason"])
         if accepted:
@@ -69,7 +71,7 @@ def handle_control(
 
 
 async def receive_messages(
-    websocket: WebSocket, session_id: str, role: str, session: Session
+    websocket: WebSocket, session_id: str, role: str, session: Session, preview: PreviewRelay | None
 ) -> str | None:
     participant = session.participants[role]
     received = 0
@@ -100,13 +102,20 @@ async def receive_messages(
             if not isinstance(streaming, bool):
                 return "invalid-message"
             session.set_camera_streaming(streaming)
+            if not streaming and preview is not None:
+                preview.camera_stopped(session_id, participant)
+            continue
+        if kind.startswith("preview-"):
+            if preview is not None:
+                preview.receive_camera(session_id, participant, message)
             continue
         if kind == "video-status":
             pair_id, state = message.get("pairId"), message.get("state")
             if not isinstance(pair_id, str) or not pair_id or state not in VIDEO_STATES:
                 return "invalid-message"
-            if session.camera_streaming and pair_id == session.pair_id:
+            if session.camera_streaming and pair_id == session.pair_id and state != session.driver_video:
                 session.driver_video = state
+                session.monitor_changed()
             continue
         if kind != "motion-sample":
             signal = parse_signal(message)
@@ -126,6 +135,7 @@ async def receive_messages(
             "at": int(time() * 1000),
             "rotationRate": latest_rates,
         }
+        session.monitor_changed()
         received_at = monotonic()
         if received_at - last_report >= 1:
             last_report = received_at
@@ -158,9 +168,11 @@ async def session_websocket(websocket: WebSocket, session_id: str, role: str) ->
         try:
             async with create_task_group() as tasks:
                 tasks.start_soon(send_messages, websocket, participant, tasks.cancel_scope)
-                error = await receive_messages(websocket, session_id, role, session)
+                error = await receive_messages(websocket, session_id, role, session, manager.preview)
                 tasks.cancel_scope.cancel()
         finally:
+            if role == "camera" and manager.preview is not None:
+                manager.preview.camera_stopped(session_id, participant)
             manager.leave(session_id, role, participant)
 
         if error is not None:

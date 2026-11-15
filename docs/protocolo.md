@@ -27,7 +27,7 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 | `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId` e `robot` com `mode`, `left`, `right` e `stopReason`. O modo físico acrescenta `phase` e `detail` e usa `null` quando faltam alvos confirmados. Só o Driver autorizado recebe `armId`. |
 | `error` | Servidor → cliente | `code` como `role-in-use`, `invalid-message` ou `forbidden-message`. Uma recusa recuperável de comando inclui `recoverable: true` e o nome do `command`. |
 
-No teste do giroscópio, o Driver envia apenas amostras novas a até 10 Hz. Cada eixo é um número finito ou `null` e pelo menos um eixo tem valor numérico. A primeira amostra tem confirmação imediata. Depois, o servidor confirma a amostra mais recente no momento de cada atualização, com pelo menos um segundo entre confirmações. O servidor fecha com `1008` após `invalid-message` para um frame inválido ou `forbidden-message` para um tipo ou papel sem autorização. [Spec do giroscópio](specs/02-teste-giroscopio.md).
+No teste do giroscópio, o Driver envia apenas amostras novas a até 10 Hz. Cada eixo é um número finito ou `null` e pelo menos um eixo tem valor numérico. A primeira amostra tem confirmação imediata. Depois, o servidor confirma a amostra mais recente no momento de cada atualização, com pelo menos um segundo entre confirmações. O servidor fecha com `1008` após `invalid-message` para um frame inválido ou `forbidden-message` para um tipo ou papel sem autorização.
 
 Exemplo de comando:
 
@@ -35,9 +35,9 @@ Exemplo de comando:
 {"type":"drive","armId":"identificador-do-servidor","seq":42,"throttle":0.6,"steering":-0.2}
 ```
 
-O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 20–30 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O servidor publica alterações de estado, incluindo expiração do prazo. [Contrato do controlo simulado](specs/03-controlo-simulado-inclinacao-stop.md).
+O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 20–30 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O servidor publica alterações de estado, incluindo expiração do prazo.
 
-No simulador, `throttle > 0` corresponde a avanço e `steering > 0` a viragem para a direita. Os alvos `left = throttle + steering` e `right = throttle - steering` usam o mesmo fator de escala quando um deles ultrapassa o limite. No modo físico, a velocidade base vem da configuração e a inclinação lateral define o diferencial. [Integração física](specs/04-integracao-thymio-dongle.md).
+No simulador, `throttle > 0` corresponde a avanço e `steering > 0` a viragem para a direita. Os alvos `left = throttle + steering` e `right = throttle - steering` usam o mesmo fator de escala quando um deles ultrapassa o limite. No modo físico, a velocidade base vem da configuração e a inclinação lateral define o diferencial. [Integração física](ambiente.md#ensaio-físico-pelo-dongle).
 
 ## Sinalização WebRTC
 
@@ -50,6 +50,26 @@ A Camera cria a oferta e o Driver devolve a resposta. As duas pontas encaminham 
 ```
 
 O estado da Camera indica captura na origem. O Driver apresenta o estado de reprodução com base nos fotogramas recebidos. A autorização de marcha depende da entrada de inclinação e do estado do robô.
+
+## Painel local
+
+O navegador abre `WS /api/monitor/ws` na mesma origem do painel, em `127.0.0.1:8766` por defeito. O servidor valida a origem local usando a porta do socket. A ligação usa a mesma instância do gestor de sessões e do controlador Thymio que serve a aplicação dos telemóveis.
+
+| Mensagem | Sentido | Campos e efeito |
+| --- | --- | --- |
+| `snapshot` | Servidor → painel | Primeira mensagem da ligação. Inclui `updatedAt`, `robotMode`, `robot`, `sessions` e `log`. As sessões incluem `captureId` enquanto a captura estiver ativa. |
+| `delta` | Servidor → painel | Inclui `updatedAt` e as áreas alteradas. `sessions` contém `upsert` e `remove` por ID. `robot` contém o novo estado do Thymio quando muda. |
+| `delta.log` | Servidor → painel | `kind: "append"` envia `lines`, `drop`, `modifiedAt` e `limited` quando é possível avançar na janela. `kind: "replace"` envia a nova janela em `value`, por exemplo após truncagem ou rotação. |
+| `preview-open` / `preview-close` | Painel → servidor | Ambos usam `requestId`. Ao abrir, o painel envia também `sessionId`. |
+| `preview-status` | Servidor → painel | Indica `ready`, `camera-unavailable`, `busy`, `closed` ou `failed`, associado ao `requestId`. Quando existe um par, inclui `previewId`. |
+| `preview-start` / `preview-stop` | Servidor → Camera | Pedem a abertura ou o fecho do peer adicional pelo WebSocket da Camera, identificado por `previewId`. |
+| `preview-offer` / `preview-answer` | Camera → painel / painel → Camera | Trocam SDP da pré-visualização através do servidor. Usam `previewId` e `sdp`. |
+| `preview-ice-candidate` | Camera ↔ painel | Encaminha `candidate` para o outro lado da vista identificada por `previewId`. |
+| `preview-failed` | Camera → servidor | Reporta que o peer adicional falhou. O servidor liberta o `previewId` e avisa o painel. |
+
+A janela do log contém até 30 linhas e distingue `ready`, `missing` e `unreadable`. Um `snapshot` substitui a cópia do navegador depois de qualquer reconexão. O servidor agrupa a telemetria de alterações rápidas e conserva a ordem da sinalização.
+
+A sinalização da pré-visualização fica vinculada à Camera e ao socket local que pediu a vista. A Camera usa a captura ativa para enviar o fluxo diretamente ao PC. Existe um peer adicional por Camera e uma vista por ligação ao painel. Fechar uma vista liberta apenas o seu peer. O emparelhamento do Driver continua a usar `pairId`.
 
 ## Amostras para visão previstas
 

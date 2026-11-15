@@ -15,6 +15,20 @@ Preparar o modo simulado, o FastAPI e o endereço HTTPS segundo o [guia de execu
 | Falha do backend ou do dongle | O temporizador local do Thymio para os motores. Fazer primeiro com rodas levantadas. |
 | Permissões no Safari | A app mostra o erro quando o acesso é recusado e permite tentar de novo. Ao fechar a Camera, a captura termina. |
 
+## Painel no PC
+
+Arrancar o servidor nas portas padrão e apontar o ngrok a `127.0.0.1:8765` em modo simulado. Abrir o painel em `127.0.0.1:8766`. Para repetir com o robô real, seguir as condições do ensaio físico no [guia de execução](ambiente.md#ensaio-físico-pelo-dongle).
+
+| Ensaio | Resultado esperado |
+| --- | --- |
+| Estado inicial e ligação aberta durante 60 segundos | O painel recebe as sessões e o fim do log. A telemetria, o estado do Thymio e as novas linhas chegam pelo WebSocket à medida que mudam. O separador Rede não mostra GET periódicos. |
+| Interromper o WebSocket e alterar sessões ou escrever no log | O painel indica a interrupção e recupera o estado atual com um novo `snapshot`. |
+| Abrir e fechar **Ver câmara** com o Driver a receber vídeo | O painel recebe fotogramas e o Driver mantém a reprodução durante a abertura e o fecho. Repetir com só a Camera na sessão. |
+| Trocar de sessão, parar a captura e fazer cair a ligação da Camera | A vista anterior fecha ao mudar de sessão. A vista pedida limpa a imagem quando perde a Camera e volta a negociar quando a mesma sessão tiver captura ativa. |
+| Pausar o log e repetir as mudanças de vídeo | A janela fica fixa até **Retomar log**. Ao retomar, aparecem logo as últimas linhas do ficheiro. |
+| Verificar o isolamento | A página e o WebSocket do painel funcionam em 8766. Em 8765 e no ngrok, os caminhos `/monitor-assets/` e os antigos `/api/monitor` e `/api/monitor/log` não servem dados do painel. O upgrade de `/api/monitor/ws` é recusado. A aplicação dos telemóveis e o WebSocket das sessões continuam acessíveis. |
+| Thymio real em repouso com os dois vídeos ativos | O painel mostra o Thymio desarmado e com os dois alvos a zero. Confirmar que novas mensagens reais `TDM confirmado: sd_probe` aparecem no painel e no ficheiro de log enquanto a imagem continua nos dois recetores. |
+
 ## Ensaios previstos
 
 - Confirmar desarme por falha de vídeo após implementar a paragem associada.

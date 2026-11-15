@@ -14,9 +14,15 @@ CLIENT_ROLES = {
     "offer": ("camera",),
     "answer": ("driver",),
     "ice-candidate": ROLES,
+    "preview-offer": ("camera",),
+    "preview-ice-candidate": ("camera",),
+    "preview-failed": ("camera",),
 }
 VIDEO_STATES = ("playing", "stalled", "blocked", "failed")
-MESSAGE_LIMITS = {"offer": 64 * 1024, "answer": 64 * 1024, "ice-candidate": 4 * 1024}
+MESSAGE_LIMITS = {
+    "offer": 64 * 1024, "answer": 64 * 1024, "ice-candidate": 4 * 1024,
+    "preview-offer": 64 * 1024, "preview-answer": 64 * 1024, "preview-ice-candidate": 4 * 1024,
+}
 
 
 def decode_client_message(text: str | None) -> dict | None:

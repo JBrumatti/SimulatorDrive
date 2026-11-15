@@ -4,7 +4,7 @@ import { useTiltDrive } from "./hooks/useTiltDrive";
 import { CameraMode } from "./pages/CameraMode";
 import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
-import { parseServerMessage, type ControlCommand, type MotionAck, type ReportPlayback, type Role, type RotationRate } from "./services/protocol";
+import { parseServerMessage, toPreviewSignal, type ControlCommand, type MotionAck, type ReportPlayback, type Role, type RotationRate } from "./services/protocol";
 import { connectSession } from "./services/websocket";
 import { createVideoPeer, type ReceivedVideo, type VideoFailure } from "./services/webrtc";
 
@@ -23,6 +23,7 @@ const ERROR_MESSAGES = new Map([
 export function App() {
   const activeSocket = useRef<WebSocket | null>(null);
   const videoPeer = useRef<ReturnType<typeof createVideoPeer> | null>(null);
+  const previewPeer = useRef<ReturnType<typeof createVideoPeer> | null>(null);
   const localStream = useRef<MediaStream | null>(null);
   const [remoteVideo, setRemoteVideo] = useState<ReceivedVideo | null>(null);
   const [videoFailure, setVideoFailure] = useState<VideoFailure | null>(null);
@@ -43,6 +44,7 @@ export function App() {
     activeSocket.current = null;
     socket?.close(1000);
     videoPeer.current?.close();
+    previewPeer.current?.close();
     localStream.current?.getTracks().forEach((track) => track.stop());
   }, []);
 
@@ -53,8 +55,14 @@ export function App() {
     setVideoFailure(null);
   }
 
+  function clearPreviewPeer() {
+    previewPeer.current?.close();
+    previewPeer.current = null;
+  }
+
   function clearSessionVideo() {
     clearVideoPeer();
+    clearPreviewPeer();
     localStream.current?.getTracks().forEach((track) => track.stop());
     localStream.current = null;
   }
@@ -63,7 +71,10 @@ export function App() {
     const socket = activeSocket.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
     localStream.current = stream;
-    if (!stream) clearVideoPeer();
+    if (!stream) {
+      clearVideoPeer();
+      clearPreviewPeer();
+    }
     socket.send(JSON.stringify({ type: "camera-status", streaming: stream !== null }));
     return true;
   }
@@ -113,6 +124,34 @@ export function App() {
             }
           }
         }
+      } else if (message?.type === "preview-start" && role === "camera") {
+        const { previewId } = message;
+        if (previewPeer.current?.pairId === previewId) return;
+        clearPreviewPeer();
+        const stream = localStream.current;
+        const reply = (payload: object) => {
+          if (activeSocket.current === socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify(payload));
+          }
+        };
+        const fail = () => reply({ type: "preview-failed", previewId });
+        if (!stream) {
+          fail();
+          return;
+        }
+        try {
+          previewPeer.current = createVideoPeer({
+            pairId: previewId, localStream: stream,
+            send: (signal) => reply(toPreviewSignal(signal)),
+            onStream: () => {}, onFailure: fail,
+          });
+        } catch {
+          fail();
+        }
+      } else if (message?.type === "preview-stop" && role === "camera") {
+        if (previewPeer.current?.pairId === message.previewId) clearPreviewPeer();
+      } else if (message?.type === "preview-signal" && role === "camera") {
+        previewPeer.current?.receive(message.signal);
       } else if (message?.type === "motion-ack" && role === "driver") {
         setAck({ ...message, at: performance.now() });
       } else if (message?.type === "error" && message.recoverable) {

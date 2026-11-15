@@ -1,92 +1,153 @@
 """Arranque do SmartDrive com um painel de leitura local."""
 
 from argparse import ArgumentParser
-from contextlib import ExitStack
-from os import environ, fstat, name as os_name
+from asyncio import sleep
+from contextlib import ExitStack, asynccontextmanager
+from os import environ, name as os_name
 from pathlib import Path
 from socket import SO_REUSEADDR, SOL_SOCKET, socket
-from time import time
 
 import uvicorn
-from fastapi import FastAPI
-from fastapi.responses import FileResponse, JSONResponse
+from anyio import create_task_group, fail_after, move_on_after
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .main import app
+from .monitor_state import MonitorUpdates
+from .video.preview import PanelConnection, PreviewRelay
 
 LOCAL_HOST = "127.0.0.1"
 DEFAULT_LOG = Path(__file__).resolve().parents[2] / "certs" / "thymio-bancada.log"
-LOG_LINE_COUNT = 30
-LOG_READ_LIMIT = 256 * 1024
 NO_STORE = {"Cache-Control": "no-store"}
 STATIC_DIR = Path(__file__).with_name("monitor_static")
+PREVIEW_BUNDLE = Path(__file__).resolve().parents[2] / "frontend" / "dist-monitor" / "preview-peer.js"
 
-monitor = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+@asynccontextmanager
+async def monitor_lifespan(monitor_app: FastAPI):
+    path = Path(environ.get("SMARTDRIVE_BENCH_LOG") or DEFAULT_LOG).expanduser()
+    async with app.router.lifespan_context(app):
+        manager = app.state.sessions
+        updates = MonitorUpdates(
+            manager, app.state.settings.robot_mode, path,
+        )
+        monitor_app.state.updates = updates
+        monitor_app.state.preview = manager.preview = PreviewRelay(manager)
+        manager.monitor_changed = updates.changed
+        async with create_task_group() as tasks:
+            tasks.start_soon(updates.watch_log)
+            try:
+                yield
+            finally:
+                tasks.cancel_scope.cancel()
+
+
+monitor = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=monitor_lifespan)
 monitor.add_middleware(TrustedHostMiddleware, allowed_hosts=[LOCAL_HOST, "localhost"])
 
 
+def monitor_origins(port: int) -> tuple[str, str]:
+    suffix = f":{port}" if port != 80 else ""
+    return (f"http://{LOCAL_HOST}{suffix}", f"http://localhost{suffix}")
+
+
 @monitor.get("/")
-async def monitor_page():
+async def monitor_page(request: Request):
+    sources = " ".join(origin.replace("http://", "ws://") for origin in monitor_origins(request.scope["server"][1]))
     return FileResponse(STATIC_DIR / "index.html", headers={
         **NO_STORE,
-        "Content-Security-Policy": "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        "Content-Security-Policy": (
+            f"default-src 'self'; connect-src 'self' {sources}; "
+            "object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        ),
     })
 
 
-@monitor.get("/api/monitor")
-async def monitor_status():
-    manager = app.state.sessions
-    return JSONResponse(
-        {
-            "server": {"robotMode": app.state.settings.robot_mode, "updatedAt": int(time() * 1000)},
-            "robot": manager.physical.status() if manager.physical else None,
-            "sessions": manager.monitor_sessions(),
-        },
-        headers=NO_STORE,
-    )
+@monitor.get("/monitor-assets/preview-peer.js")
+async def preview_bundle():
+    if not PREVIEW_BUNDLE.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(PREVIEW_BUNDLE, media_type="text/javascript", headers=NO_STORE)
 
 
-def read_bench_log(path: Path) -> dict[str, object]:
-    # Reopen by path on each read, so a missing or rotated file is picked up again.
+async def send_updates(socket: WebSocket, updates: MonitorUpdates, panel: PanelConnection) -> int:
+    with fail_after(5):
+        await updates.refresh_log()
+        previous = updates.state()
+        await socket.send_json(previous.snapshot())
+    while True:
+        await panel.wake.wait()
+        await sleep(0.1)
+        panel.wake.clear()
+        if panel.overloaded:
+            return 1013
+        for _ in range(len(panel.messages)):
+            with fail_after(5):
+                await socket.send_json(panel.messages.popleft())
+        current = updates.state()
+        delta = current.delta_from(previous)
+        if delta is not None:
+            with fail_after(5):
+                await socket.send_json(delta)
+        previous = current
+
+
+@monitor.websocket("/api/monitor/ws")
+async def monitor_socket(socket: WebSocket):
+    origins = socket.headers.getlist("origin")
+    if len(origins) != 1 or origins[0] not in monitor_origins(socket.scope["server"][1]):
+        await socket.close(code=1008)
+        return
+    updates = socket.app.state.updates
+    preview = socket.app.state.preview
+    panel = PanelConnection()
+    await socket.accept()
+    updates.subscribers.add(panel.wake)
+    close_code = None
     try:
-        with path.open("rb") as log:
-            metadata = fstat(log.fileno())
-            offset = max(0, metadata.st_size - LOG_READ_LIMIT)
-            first_incomplete = False
-            if offset:
-                log.seek(offset - 1)
-                first_incomplete = log.read(1) != b"\n"
-            data = log.read(LOG_READ_LIMIT)
-    except FileNotFoundError:
-        return {"state": "missing", "source": path.name, "lines": []}
-    except OSError:
-        return {"state": "unreadable", "source": path.name, "lines": []}
+        async with create_task_group() as tasks:
+            async def publish():
+                nonlocal close_code
+                try:
+                    close_code = await send_updates(socket, updates, panel)
+                except TimeoutError:
+                    close_code = 1013
+                except WebSocketDisconnect:
+                    pass
+                finally:
+                    tasks.cancel_scope.cancel()
 
-    lines = data.split(b"\n") if data else []
-    if data.endswith(b"\n"):
-        lines.pop()
-    limited = offset > 0 and (
-        len(lines) < LOG_LINE_COUNT or (len(lines) == LOG_LINE_COUNT and first_incomplete)
-    )
-    return {
-        "state": "ready",
-        "source": path.name,
-        "lines": [line.rstrip(b"\r").decode("utf-8", errors="replace") for line in lines[-LOG_LINE_COUNT:]],
-        "modifiedAt": int(metadata.st_mtime * 1000),
-        "limited": limited,
-    }
-
-
-@monitor.get("/api/monitor/log")
-async def monitor_log():
-    path = Path(environ.get("SMARTDRIVE_BENCH_LOG") or DEFAULT_LOG).expanduser()
-    log = await run_in_threadpool(read_bench_log, path)
-    return JSONResponse(log, headers=NO_STORE)
+            tasks.start_soon(publish)
+            while True:
+                frame = await socket.receive()
+                if frame["type"] == "websocket.disconnect":
+                    break
+                if not preview.receive_panel(panel, frame.get("text")):
+                    close_code = 1008
+                    break
+            tasks.cancel_scope.cancel()
+        if close_code is not None:
+            with move_on_after(1):
+                await socket.close(code=close_code)
+    finally:
+        preview.disconnect_panel(panel)
+        updates.subscribers.discard(panel.wake)
 
 
 monitor.mount("/monitor-assets", StaticFiles(directory=STATIC_DIR))
+
+
+def listener_application(monitor_port: int):
+    async def route_listener(scope, receive, send):
+        # ASGI's server address is from the bound socket, independent of request headers.
+        address = scope.get("server")
+        is_monitor = scope["type"] == "lifespan" or (address and address[1] == monitor_port)
+        application = monitor if is_monitor else app
+        await application(scope, receive, send)
+
+    return route_listener
 
 
 def main():
@@ -98,14 +159,8 @@ def main():
     if len(set(ports)) != 2 or any(port < 1 or port > 65535 for port in ports):
         parser.error("Usa duas portas diferentes entre 1 e 65535.")
 
-    async def route_listener(scope, receive, send):
-        # ASGI's server address is from the bound socket, independent of request headers.
-        address = scope.get("server")
-        application = monitor if address and address[1] == args.monitor_port else app
-        await application(scope, receive, send)
-
     config = uvicorn.Config(
-        route_listener, proxy_headers=True, forwarded_allow_ips=LOCAL_HOST, lifespan="on",
+        listener_application(args.monitor_port), proxy_headers=True, forwarded_allow_ips=LOCAL_HOST, lifespan="on",
     )
     with ExitStack() as stack:
         listeners = []

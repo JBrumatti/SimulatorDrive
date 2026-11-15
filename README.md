@@ -29,13 +29,13 @@ O guia inclui os comandos para Windows, os ensaios de vídeo e inclinação e a 
 
 ## Painel do servidor
 
-O painel local mostra as ligações dos telemóveis, a reprodução de vídeo, a telemetria do Driver, o estado do Thymio e as últimas 30 linhas do log de bancada. [Arranque com o painel](docs/ambiente.md#painel-do-servidor).
+Para arrancar com o painel, usa `backend.app.monitor` no lugar do comando `uvicorn` acima. Se já arrancaste o servidor, encerra-o com `Ctrl+C` para libertar a porta `8765`. O painel abre em `127.0.0.1:8766` e o ngrok continua a usar a porta `8765`. [Comandos para arrancar com o painel](docs/ambiente.md#painel-do-servidor).
+
+No painel podes acompanhar as sessões, a telemetria, o estado do Thymio e as últimas 30 linhas do log de bancada. Usa **Ver câmara** na sessão selecionada para receber vídeo no PC por uma ligação WebRTC própria.
 
 ## Documentação
 
 - [Arquitetura](docs/arquitetura.md) — aplicação, túnel, WebRTC e controlo do robô.
 - [Protocolo](docs/protocolo.md) — ligações e mensagens entre o frontend e o FastAPI.
-- [Testes do backend](backend/tests/README.md) — dependências e execução dos testes.
 - [Plano de desenvolvimento](docs/plano.md) — etapas e trabalho pendente.
-- [Plano do painel do servidor](docs/plano-painel-servidor.md) — sequência de implementação e validação.
 - [Validação](docs/validacao.md) — ensaios em bancada, latência e demonstração.
