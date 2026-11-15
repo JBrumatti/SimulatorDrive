@@ -77,6 +77,22 @@ O vídeo WebRTC segue diretamente entre os dispositivos. Se ambos aparecem ligad
 - Para verificar o giroscópio, entra como **Driver**, abre **Diagnóstico do giroscópio** e toca em **Ativar giroscópio**. Aceita a permissão se for pedida e roda o telemóvel. Confirma **Dados recebidos pelo PC** na interface e `Giroscopio sessao=…` no terminal do FastAPI.
 - Para testar o controlo, desbloqueia a rotação, segura o telemóvel na horizontal e toca em **Ativar inclinação**, **Calibrar neutro** e **Armar marcha**. Inclina o telemóvel e observa os alvos das rodas na vista normal. Toca em **STOP** e confirma a paragem e os dois alvos a zero. [Controlo simulado](specs/03-controlo-simulado-inclinacao-stop.md).
 
+## Painel do servidor
+
+Com o frontend compilado, usa o comando abaixo a partir da raiz do projeto para arrancar a aplicação dos telemóveis e o painel no mesmo processo. Se outro servidor já estiver a usar a porta 8765, encerra esse processo antes de arrancar. A opção `--app-port` permite escolher outra porta para a aplicação e `--monitor-port` escolhe a do painel.
+
+```bash
+mkdir -p certs
+SMARTDRIVE_ROBOT_MODE=simulated .venv/bin/python -u -m backend.app.monitor \
+  2>&1 | tee -a certs/thymio-bancada.log
+```
+
+Abre <http://127.0.0.1:8766> no computador. Mantém o ngrok apontado à porta da aplicação dos telemóveis, `8765` por defeito. As duas portas escutam em localhost e a API do painel é servida na mesma porta que o painel.
+
+O painel atualiza automaticamente o estado das sessões, das ligações e do Thymio. **Vídeo em direto** confirma que o Driver reportou fotogramas recebidos. As amostras do giroscópio aparecem quando o diagnóstico está ativo. O log segue as últimas 30 linhas de `certs/thymio-bancada.log`, e o botão **Pausar log** mantém o texto atual para leitura.
+
+Em PowerShell, define `$env:SMARTDRIVE_ROBOT_MODE = 'simulated'` e corre `.\.venv\Scripts\python.exe -u -m backend.app.monitor`. Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho. Para usar o painel num ensaio físico, mantém as definições e a política de acesso descritas na secção seguinte ao arrancar o módulo `backend.app.monitor`.
+
 ## Ensaio físico pelo dongle
 
 O modo físico requer acesso HTTPS reservado à equipa. O identificador da sessão emparelha os dispositivos, pelo que o comando de túnel público acima se destina ao simulador. Antes de usar o ngrok com o Thymio ligado, configura uma política que autentique e autorize apenas a equipa e verifica que uma janela sem sessão autorizada fica bloqueada. [Restrição de acesso por email no ngrok](https://ngrok.com/docs/gateway/traffic-policy/examples/oauth-protection).

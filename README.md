@@ -27,10 +27,15 @@ Abre o mesmo URL HTTPS do ngrok nos dois telemóveis. Entra como **Camera** num 
 
 O guia inclui os comandos para Windows, os ensaios de vídeo e inclinação e a configuração para o Thymio físico. [Guia de execução](docs/ambiente.md).
 
+## Painel do servidor
+
+O painel local mostra as ligações dos telemóveis, a reprodução de vídeo, a telemetria do Driver, o estado do Thymio e as últimas 30 linhas do log de bancada. [Arranque com o painel](docs/ambiente.md#painel-do-servidor).
+
 ## Documentação
 
 - [Arquitetura](docs/arquitetura.md) — aplicação, túnel, WebRTC e controlo do robô.
 - [Protocolo](docs/protocolo.md) — ligações e mensagens entre o frontend e o FastAPI.
 - [Testes do backend](backend/tests/README.md) — dependências e execução dos testes.
 - [Plano de desenvolvimento](docs/plano.md) — etapas e trabalho pendente.
+- [Plano do painel do servidor](docs/plano-painel-servidor.md) — sequência de implementação e validação.
 - [Validação](docs/validacao.md) — ensaios em bancada, latência e demonstração.

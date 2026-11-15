@@ -21,6 +21,7 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 | `drive` | Driver → servidor | `armId`, `seq`, `throttle` e `steering`. Eixos em `[-1, 1]`. `seq` é inteiro crescente a partir de zero por autorização. |
 | `stop` | Driver → servidor | `reason` vale `operator` ou `input-unavailable`. O Driver inclui `inputCause` para diagnosticar perda de inclinação. Invalida a autorização e pede alvos a zero. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
+| `video-status` | Driver → servidor | `pairId` e `state` (`playing`, `stalled`, `blocked` ou `failed`). Alimenta o painel local com o estado observado no Driver. O servidor ignora relatórios de uma negociação anterior. |
 | `motion-sample` | Driver → servidor | `seq` crescente e `rotationRate` com `alpha`, `beta` e `gamma` em graus por segundo. Telemetria disponível com o Driver sozinho. |
 | `motion-ack` | Servidor → Driver | `seq` da amostra confirmada e `received` com o total aceite nessa ligação. |
 | `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId` e `robot` com `mode`, `left`, `right` e `stopReason`. O modo físico acrescenta `phase` e `detail` e usa `null` quando faltam alvos confirmados. Só o Driver autorizado recebe `armId`. |

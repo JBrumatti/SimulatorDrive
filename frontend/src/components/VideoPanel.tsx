@@ -1,12 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { VIDEO_FAILURE_MESSAGES, type VideoFailure } from "../services/webrtc";
+import type { ReportPlayback } from "../services/protocol";
+import { VIDEO_FAILURE_MESSAGES, type ReceivedVideo, type VideoFailure } from "../services/webrtc";
 
 const FRAME_TIMEOUT_MS = 2000;
+const PLAYBACK_LABELS = {
+  connecting: "A ligar vídeo",
+  playing: "Vídeo em direto",
+  stalled: "Vídeo indisponível",
+  blocked: "Vídeo em pausa",
+};
 
-function RemoteVideo({ stream }: { stream: MediaStream }) {
+function RemoteVideo({ pairId, stream, reportPlayback }: ReceivedVideo & { reportPlayback: ReportPlayback }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [status, setStatus] = useState("A ligar vídeo");
+  const [status, setStatus] = useState<"connecting" | "playing" | "stalled">("connecting");
   const [playBlocked, setPlayBlocked] = useState(false);
+  const playback = playBlocked ? "blocked" : status;
+
+  useEffect(() => {
+    if (playback !== "connecting") reportPlayback(pairId, playback);
+  }, [pairId, playback, reportPlayback]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -19,9 +31,9 @@ function RemoteVideo({ stream }: { stream: MediaStream }) {
     function watchFrame() {
       if (!video || !active) return;
       lastFrame = performance.now();
-      setStatus("Vídeo em direto");
+      setStatus("playing");
       watchdog ??= window.setInterval(() => {
-        if (performance.now() - lastFrame >= FRAME_TIMEOUT_MS) setStatus("Vídeo indisponível");
+        if (performance.now() - lastFrame >= FRAME_TIMEOUT_MS) setStatus("stalled");
       }, 100);
       callbackId = video.requestVideoFrameCallback(watchFrame);
     }
@@ -35,9 +47,9 @@ function RemoteVideo({ stream }: { stream: MediaStream }) {
         if (video.currentTime !== previousTime && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
           previousTime = video.currentTime;
           lastFrame = performance.now();
-          setStatus("Vídeo em direto");
+          setStatus("playing");
         } else if (lastFrame !== -Infinity && performance.now() - lastFrame >= FRAME_TIMEOUT_MS) {
-          setStatus("Vídeo indisponível");
+          setStatus("stalled");
         }
       }, 100);
     }
@@ -62,11 +74,11 @@ function RemoteVideo({ stream }: { stream: MediaStream }) {
   return (
     <>
       <video ref={videoRef} autoPlay muted playsInline aria-label="Imagem da câmara remota" />
-      {status === "Vídeo em direto" && !playBlocked ? (
-        <p className="feed-status" role="status">{status}</p>
+      {playback === "playing" ? (
+        <p className="feed-status" role="status">{PLAYBACK_LABELS[playback]}</p>
       ) : (
         <div className="feed-message">
-          <strong role="status">{playBlocked ? "Vídeo em pausa" : status}</strong>
+          <strong role="status">{PLAYBACK_LABELS[playback]}</strong>
           {playBlocked && <button type="button" className="secondary" onClick={play}>Reproduzir vídeo</button>}
         </div>
       )}
@@ -74,13 +86,14 @@ function RemoteVideo({ stream }: { stream: MediaStream }) {
   );
 }
 
-export function VideoPanel({ stream, cameraConnected, cameraStreaming, videoFailure }: {
-  stream: MediaStream | null;
+export function VideoPanel({ video, cameraConnected, cameraStreaming, videoFailure, reportPlayback }: {
+  video: ReceivedVideo | null;
   cameraConnected: boolean;
   cameraStreaming: boolean;
   videoFailure: VideoFailure | null;
+  reportPlayback: ReportPlayback;
 }) {
-  if (stream) return <RemoteVideo key={stream.id} stream={stream} />;
+  if (video) return <RemoteVideo key={video.pairId} {...video} reportPlayback={reportPlayback} />;
 
   let title = "Nenhuma câmara ligada";
   let message = "Entra no modo Camera noutro dispositivo com o mesmo identificador de sessão.";

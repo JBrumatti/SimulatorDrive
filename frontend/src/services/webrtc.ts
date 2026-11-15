@@ -3,6 +3,11 @@ import type { Signal } from "./protocol";
 
 export type VideoFailure = "network" | "signaling" | "unsupported";
 
+export interface ReceivedVideo {
+  pairId: string;
+  stream: MediaStream;
+}
+
 const CONNECTION_TIMEOUT_MS = 15_000;
 
 export const VIDEO_FAILURE_MESSAGES: Record<VideoFailure, string> = {

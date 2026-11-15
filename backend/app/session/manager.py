@@ -15,6 +15,9 @@ class Session:
     participants: dict[str, Queue[dict[str, object]]] = field(default_factory=dict)
     pair_id: str | None = None
     camera_streaming: bool = False
+    driver_video: str | None = None
+    driver_motion: dict[str, object] | None = None
+    last_drive_at: int | None = None
 
     robot: SimulatedRobot = field(default_factory=SimulatedRobot)
     physical: PhysicalController | None = None
@@ -28,6 +31,7 @@ class Session:
         if self.camera_streaming == streaming:
             return
         self.camera_streaming = streaming
+        self.driver_video = None
         if not streaming and self.pair_id is not None:
             self.pair_id = uuid4().hex
         self.publish_status()
@@ -120,6 +124,31 @@ class SessionManager:
         for session in self._sessions.values():
             session.publish_status()
 
+    def monitor_sessions(self) -> list[dict[str, object]]:
+        result = []
+        for session_id, session in sorted(self._sessions.items()):
+            physical = session.physical
+            drive_phase = "armed" if session.arm_id is not None else "idle"
+            if physical is not None and physical.owner is session:
+                drive_phase = physical.phase
+            result.append({
+                "id": session_id,
+                "driverConnected": "driver" in session.participants,
+                "cameraConnected": "camera" in session.participants,
+                "cameraStreaming": session.camera_streaming,
+                "video": session.driver_video,
+                "motion": session.driver_motion,
+                "lastDriveAt": session.last_drive_at,
+                "drivePhase": drive_phase,
+                "robot": physical.status() if physical else {
+                    "mode": "simulated",
+                    "left": session.robot.left,
+                    "right": session.robot.right,
+                    "stopReason": session.stop_reason,
+                },
+            })
+        return result
+
     def join(self, session_id: str, role: str) -> Session | None:
         session = self._sessions.get(session_id)
         if session is None:
@@ -144,8 +173,12 @@ class SessionManager:
 
         del session.participants[role]
         session.pair_id = None
+        session.driver_video = None
         if role == "camera":
             session.camera_streaming = False
+        else:
+            session.driver_motion = None
+            session.last_drive_at = None
         if role == "driver" and (
             session.arm_id is not None or (session.physical and session.physical.owner is session)
         ):

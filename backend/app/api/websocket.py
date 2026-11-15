@@ -1,6 +1,6 @@
 import logging
 from asyncio import Queue
-from time import monotonic
+from time import monotonic, time
 
 from anyio import CancelScope, create_task_group
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
@@ -8,7 +8,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 from ..session.manager import Session, SessionManager
 from ..video.signaling import parse_signal
 from .protocol import (
-    CLIENT_ROLES, ROLES, SESSION_ID_PATTERN, decode_client_message, parse_drive, parse_motion_sample,
+    CLIENT_ROLES, ROLES, SESSION_ID_PATTERN, VIDEO_STATES, decode_client_message, parse_drive, parse_motion_sample,
 )
 
 router = APIRouter()
@@ -50,6 +50,8 @@ def handle_control(
         if drive is None:
             return "invalid-message"
         accepted = session.drive(*drive)
+        if accepted:
+            session.last_drive_at = int(time() * 1000)
     elif kind == "stop" and message.get("reason") in ("operator", "input-unavailable"):
         accepted = session.stop(message["reason"])
         if accepted:
@@ -99,6 +101,13 @@ async def receive_messages(
                 return "invalid-message"
             session.set_camera_streaming(streaming)
             continue
+        if kind == "video-status":
+            pair_id, state = message.get("pairId"), message.get("state")
+            if not isinstance(pair_id, str) or not pair_id or state not in VIDEO_STATES:
+                return "invalid-message"
+            if session.camera_streaming and pair_id == session.pair_id:
+                session.driver_video = state
+            continue
         if kind != "motion-sample":
             signal = parse_signal(message)
             if signal is None:
@@ -112,6 +121,11 @@ async def receive_messages(
 
         latest_seq, latest_rates = sample
         received += 1
+        session.driver_motion = {
+            "received": received,
+            "at": int(time() * 1000),
+            "rotationRate": latest_rates,
+        }
         received_at = monotonic()
         if received_at - last_report >= 1:
             last_report = received_at

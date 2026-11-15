@@ -3,8 +3,8 @@ import { FullscreenView } from "../components/FullscreenView";
 import { MotionStatus, type MotionStatusProps } from "../components/MotionStatus";
 import { VideoPanel } from "../components/VideoPanel";
 import type { TiltDrive } from "../hooks/useTiltDrive";
-import type { SessionStatus } from "../services/protocol";
-import type { VideoFailure } from "../services/webrtc";
+import type { ReportPlayback, SessionStatus } from "../services/protocol";
+import type { ReceivedVideo, VideoFailure } from "../services/webrtc";
 
 const STOP_REASONS = new Map([
   ["operator", "STOP acionado pelo Driver"],
@@ -85,8 +85,13 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
   );
 }
 
-export function DriverMode({ acknowledgment, sendSample, tilt, stream, videoFailure, ...session }:
-  SessionViewProps & MotionStatusProps & { tilt: TiltDrive; stream: MediaStream | null; videoFailure: VideoFailure | null }) {
+export function DriverMode({ acknowledgment, sendSample, tilt, video, videoFailure, reportPlayback, ...session }:
+  SessionViewProps & MotionStatusProps & {
+    tilt: TiltDrive;
+    video: ReceivedVideo | null;
+    videoFailure: VideoFailure | null;
+    reportPlayback: ReportPlayback;
+  }) {
   const status = session.connection.phase === "connected" ? session.connection.status : null;
 
   return (
@@ -95,8 +100,8 @@ export function DriverMode({ acknowledgment, sendSample, tilt, stream, videoFail
         <>
           <FullscreenView role="driver" title="Visão da câmara" onStop={tilt.stop}
             controls={<TiltControls tilt={tilt} robot={status.robot} />}>
-            <VideoPanel stream={stream} cameraConnected={status.cameraConnected}
-              cameraStreaming={status.cameraStreaming} videoFailure={videoFailure} />
+            <VideoPanel video={video} cameraConnected={status.cameraConnected}
+              cameraStreaming={status.cameraStreaming} videoFailure={videoFailure} reportPlayback={reportPlayback} />
           </FullscreenView>
           <details className="gyro-diagnostic">
             <summary>Diagnóstico do giroscópio</summary>

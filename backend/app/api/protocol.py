@@ -10,10 +10,12 @@ CLIENT_ROLES = {
     "drive": ("driver",),
     "stop": ("driver",),
     "camera-status": ("camera",),
+    "video-status": ("driver",),
     "offer": ("camera",),
     "answer": ("driver",),
     "ice-candidate": ROLES,
 }
+VIDEO_STATES = ("playing", "stalled", "blocked", "failed")
 MESSAGE_LIMITS = {"offer": 64 * 1024, "answer": 64 * 1024, "ice-candidate": 4 * 1024}
 
 

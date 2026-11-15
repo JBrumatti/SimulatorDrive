@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Connection } from "./components/ConnectionStatus";
 import { useTiltDrive } from "./hooks/useTiltDrive";
 import { CameraMode } from "./pages/CameraMode";
 import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
-import { parseServerMessage, type ControlCommand, type MotionAck, type Role, type RotationRate } from "./services/protocol";
+import { parseServerMessage, type ControlCommand, type MotionAck, type ReportPlayback, type Role, type RotationRate } from "./services/protocol";
 import { connectSession } from "./services/websocket";
-import { createVideoPeer, type VideoFailure } from "./services/webrtc";
+import { createVideoPeer, type ReceivedVideo, type VideoFailure } from "./services/webrtc";
 
 interface Selection {
   sessionId: string;
@@ -24,13 +24,19 @@ export function App() {
   const activeSocket = useRef<WebSocket | null>(null);
   const videoPeer = useRef<ReturnType<typeof createVideoPeer> | null>(null);
   const localStream = useRef<MediaStream | null>(null);
-  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [remoteVideo, setRemoteVideo] = useState<ReceivedVideo | null>(null);
   const [videoFailure, setVideoFailure] = useState<VideoFailure | null>(null);
   const nextSeq = useRef(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [connection, setConnection] = useState<Connection>({ phase: "connecting" });
   const tilt = useTiltDrive(sendControl);
   const [ack, setAck] = useState<(MotionAck & { at: number }) | null>(null);
+  const reportPlayback = useCallback<ReportPlayback>((pairId, state) => {
+    const socket = activeSocket.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "video-status", pairId, state }));
+    }
+  }, []);
 
   useEffect(() => () => {
     const socket = activeSocket.current;
@@ -43,7 +49,7 @@ export function App() {
   function clearVideoPeer() {
     videoPeer.current?.close();
     videoPeer.current = null;
-    setRemoteStream(null);
+    setRemoteVideo(null);
     setVideoFailure(null);
   }
 
@@ -93,14 +99,17 @@ export function App() {
                     socket.send(JSON.stringify(signal));
                   }
                 },
-                onStream: setRemoteStream,
+                onStream: (stream) => setRemoteVideo({ pairId, stream }),
                 onFailure: (reason) => {
-                  setRemoteStream(null);
+                  if (activeSocket.current !== socket) return;
+                  setRemoteVideo(null);
                   setVideoFailure(reason);
+                  if (role === "driver") reportPlayback(pairId, "failed");
                 },
               });
             } catch {
               setVideoFailure("unsupported");
+              if (role === "driver") reportPlayback(pairId, "failed");
             }
           }
         }
@@ -170,7 +179,7 @@ export function App() {
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
           ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure} />
           : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample}
-              tilt={tilt} stream={remoteStream} videoFailure={videoFailure} />}
+              tilt={tilt} video={remoteVideo} videoFailure={videoFailure} reportPlayback={reportPlayback} />}
       </main>
     </div>
   );

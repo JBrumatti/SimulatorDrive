@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Painel do servidor · Thymio SmartDrive</title>
+    <link rel="stylesheet" href="/monitor-assets/monitor.css">
+    <script type="module" src="/monitor-assets/monitor.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="shell header-content">
+        <div class="brand">Thymio <strong>SmartDrive</strong></div>
+        <p id="server-live" class="signal" role="status">A ligar ao servidor</p>
+      </div>
+    </header>
+
+    <main class="shell">
+      <div class="title-row">
+        <h1>Painel do servidor</h1>
+        <p id="server-updated" class="muted">À espera da primeira atualização</p>
+      </div>
+
+      <section class="overview" aria-label="Resumo do servidor">
+        <dl class="summary">
+          <div><dt>Modo do robô</dt><dd id="robot-mode">—</dd></div>
+          <div><dt>Sessões ativas</dt><dd id="session-count" class="metric">—</dd></div>
+          <div><dt>Dispositivos ligados</dt><dd id="device-count" class="metric">—</dd></div>
+          <div><dt>PC ↔ Thymio</dt><dd id="thymio-link" class="signal">—</dd></div>
+        </dl>
+        <div id="physical-details" class="physical-details" hidden>
+          <p id="thymio-detail" class="muted"></p>
+          <dl class="readings">
+            <div><dt>Roda esquerda</dt><dd id="thymio-left">—</dd></div>
+            <div><dt>Roda direita</dt><dd id="thymio-right">—</dd></div>
+            <div><dt>Última paragem</dt><dd id="thymio-stop">—</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="sessions-title">
+        <div class="panel-heading">
+          <h2 id="sessions-title">Sessões</h2>
+        </div>
+        <div id="sessions">
+          <p class="empty">A aguardar dados das sessões.</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="log-title">
+        <div class="panel-heading log-heading">
+          <div>
+            <h2 id="log-title">Log de bancada</h2>
+            <p class="muted">Últimas 30 linhas · <code id="log-source">thymio-bancada.log</code></p>
+          </div>
+          <button id="log-follow" type="button">Pausar log</button>
+        </div>
+        <pre id="log-lines" class="log-screen" tabindex="0" aria-label="Linhas do log de bancada">A aguardar o log de bancada.</pre>
+        <p id="log-status" class="log-status muted" role="status">A procurar o ficheiro</p>
+      </section>
+    </main>
+
+    <template id="session-template">
+      <article class="session-card">
+        <header class="session-heading">
+          <h3 data-field="id"></h3>
+          <span class="tag" data-field="drive"></span>
+        </header>
+        <dl class="links">
+          <div><dt>Driver ↔ PC</dt><dd class="signal" data-field="driver"></dd></div>
+          <div><dt>Camera ↔ PC</dt><dd class="signal" data-field="camera"></dd></div>
+          <div><dt>Camera ↔ Driver · WebRTC</dt><dd class="signal" data-field="video"></dd></div>
+        </dl>
+        <dl class="readings session-readings">
+          <div>
+            <dt>Giroscópio do Driver</dt>
+            <dd data-field="motion"></dd>
+            <dd class="muted" data-field="rotation" hidden></dd>
+          </div>
+          <div><dt>Último comando de marcha</dt><dd data-field="lastDrive"></dd></div>
+          <div data-field="wheelsGroup">
+            <dt>Alvos das rodas · E / D</dt>
+            <dd data-field="wheels"></dd>
+          </div>
+          <div data-field="stopGroup"><dt>Última paragem</dt><dd data-field="stop"></dd></div>
+        </dl>
+      </article>
+    </template>
+  </body>
+</html>

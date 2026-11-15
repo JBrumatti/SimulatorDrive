@@ -38,6 +38,8 @@ interface SessionError {
 }
 
 export type RotationRate = Record<"alpha" | "beta" | "gamma", number | null>;
+export type VideoPlayback = "playing" | "stalled" | "blocked" | "failed";
+export type ReportPlayback = (pairId: string, state: VideoPlayback) => void;
 
 export interface MotionAck {
   type: "motion-ack";
