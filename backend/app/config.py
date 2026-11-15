@@ -1,4 +1,4 @@
-"""Configuração dos modos de controlo."""
+"""Configuração do Thymio Wireless."""
 
 from dataclasses import dataclass
 from os import environ
@@ -6,21 +6,20 @@ from os import environ
 
 @dataclass(frozen=True)
 class Settings:
-    robot_mode: str = "simulated"
-    node_id: str = ""
+    node_id: str
     base_speed: int = 40
 
     @classmethod
     def from_env(cls):
-        mode = environ.get("SMARTDRIVE_ROBOT_MODE", "simulated")
-        if mode == "simulated":
-            return cls()
-        if mode != "thymio":
-            raise ValueError("SMARTDRIVE_ROBOT_MODE deve ser simulated ou thymio.")
+        if environ.get("SMARTDRIVE_ROBOT_MODE", "thymio") != "thymio":
+            raise ValueError(
+                "O SmartDrive só suporta o Thymio Wireless. Remove SMARTDRIVE_ROBOT_MODE "
+                "e define SMARTDRIVE_TDM_NODE_ID."
+            )
         node = environ.get("SMARTDRIVE_TDM_NODE_ID", "").strip()
         if not node:
-            raise ValueError("Configura o ID do Thymio.")
+            raise ValueError("Define SMARTDRIVE_TDM_NODE_ID com o ID do Thymio Wireless no TDM.")
         speed = int(environ.get("SMARTDRIVE_THYMIO_BASE_SPEED", "40"))
         if not 40 <= speed <= 55:
             raise ValueError("A velocidade base do Thymio deve estar entre 40 e 55.")
-        return cls(mode, node, speed)
+        return cls(node, speed)

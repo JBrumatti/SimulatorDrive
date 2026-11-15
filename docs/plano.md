@@ -1,24 +1,24 @@
 # Plano de desenvolvimento
 
-A aplicação atual já inclui sessões, controlo simulado, vídeo WebRTC, vistas em ecrã inteiro e integração física pelo dongle. Os critérios abaixo incluem os ensaios e as proteções que ainda faltam validar ou implementar. [Guia de execução](ambiente.md).
+A aplicação inclui sessões, vídeo WebRTC, vistas em ecrã inteiro e controlo de um Thymio Wireless pelo dongle. Os critérios abaixo incluem os ensaios e as proteções que ainda faltam validar ou implementar. [Guia de execução](ambiente.md).
 
 ## 1. Sessão e modos
 
-Implementar `main.py`, `health.py`, `session/manager.py` e o WebSocket. No frontend, ligar `App.tsx`, `Home.tsx` e as vistas Driver e Camera. Começar com o modo simulado e os dois papéis.
+Emparelhar os papéis Driver e Camera pelo WebSocket e apresentar o estado da sessão nas duas vistas.
 
 **Concluído quando** duas janelas no mesmo computador escolhem papéis distintos na mesma sessão, veem o estado de ligação e libertam o papel ao sair. Uma sessão diferente permanece independente.
 
-## 2. Controlo simulado e STOP
+## 2. Controlo por inclinação e STOP
 
-Implementar o protocolo de marcha, o cálculo das rodas, o adaptador simulado e o watchdog. Usar controlos manuais temporários para inspecionar os alvos das rodas. Introduzir a leitura dos sensores a partir de um botão, calibração da posição neutra, zona morta e normalização.
+Usar a leitura dos sensores em paisagem, a calibração da posição neutra, a zona morta e a normalização. Comandar o avanço, a marcha atrás e a direção do Thymio pelo mesmo protocolo.
 
-**Concluído quando** movimento e direção alteram os alvos simulados e STOP ou perda do Driver põem ambas as rodas a zero. O reinício da marcha exige nova autorização.
+**Concluído quando** a inclinação muda o sentido e os alvos das rodas, o neutro mantém as rodas paradas e STOP ou perda do Driver põem ambas as rodas a zero e exigem nova autorização.
 
 ## 3. Vídeo nos dois telemóveis
 
-Usar o HTTPS do ngrok para testar captura, sinalização, negociação WebRTC e reprodução inline. Testar com o iPhone 16 Pro em Camera. Confirmar no Driver a chegada de fotogramas, o ecrã inteiro, a calibração e a condução por inclinação em modo simulado. A paragem automática por perda de vídeo continua por implementar.
+Usar o HTTPS do ngrok, com acesso reservado à equipa, para testar captura, sinalização, negociação WebRTC e reprodução inline. Testar com o iPhone 16 Pro em Camera. Confirmar no Driver a chegada de fotogramas e o ecrã inteiro. A paragem automática por perda de vídeo continua por implementar.
 
-**Concluído quando** o Driver vê a imagem da câmara traseira, consegue comandar o simulador e perde a autorização de marcha se a imagem congelar ou a Camera sair.
+**Concluído quando** o Driver vê a imagem da câmara traseira, consegue comandar o Thymio e perde a autorização de marcha se a imagem congelar ou a Camera sair.
 
 ## 4. Integração física
 

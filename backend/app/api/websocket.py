@@ -40,7 +40,7 @@ def handle_control(
 ) -> str | None:
     kind = message["type"]
     if kind == "arm" and message.get("control") == "tilt":
-        if session.physical and not secure:
+        if not secure:
             participant.put_nowait({
                 "type": "error", "code": "https-required", "recoverable": True, "command": "arm",
             })

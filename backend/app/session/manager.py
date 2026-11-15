@@ -1,19 +1,16 @@
-from asyncio import Queue, TimerHandle, get_running_loop
+from asyncio import Queue
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from uuid import uuid4
 
 from ..api.protocol import session_status
 from ..robot.controller import PhysicalController
-from ..robot.motors import wheel_targets
-from ..robot.simulated import SimulatedRobot
 from ..video.preview import PreviewRelay
-
-WATCHDOG_SECONDS = 0.3
 
 
 @dataclass
 class Session:
+    physical: PhysicalController
     participants: dict[str, Queue[dict[str, object]]] = field(default_factory=dict)
     pair_id: str | None = None
     camera_streaming: bool = False
@@ -22,14 +19,7 @@ class Session:
     driver_motion: dict[str, object] | None = None
     last_drive_at: int | None = None
 
-    robot: SimulatedRobot = field(default_factory=SimulatedRobot)
-    physical: PhysicalController | None = None
-    stop_reason: str | None = None
-    arm_id: str | None = None
     monitor_changed: Callable[[], None] = field(default=lambda: None, repr=False)
-    _latest_seq: int = -1
-    _deadline: float = 0
-    _watchdog: TimerHandle | None = None
 
     def set_camera_streaming(self, streaming: bool) -> None:
         if self.camera_streaming == streaming:
@@ -49,53 +39,13 @@ class Session:
             recipient.put_nowait(message)
 
     def arm(self) -> bool:
-        if self.physical is not None:
-            return self.physical.arm(self)
-        self.expire_if_due()
-        if self.arm_id is not None:
-            return False
-        loop = get_running_loop()
-        self.arm_id = uuid4().hex
-        self._latest_seq = -1
-        self._deadline = loop.time() + WATCHDOG_SECONDS
-        self._watchdog = loop.call_at(self._deadline, self._check_watchdog)
-        self.publish_status()
-        return True
+        return self.physical.arm(self)
 
     def drive(self, arm_id: str, seq: int, throttle: float, steering: float) -> bool:
-        if self.physical is not None:
-            return self.physical.drive(self, arm_id, seq, steering)
-        self.expire_if_due()
-        if self.arm_id != arm_id or seq <= self._latest_seq:
-            return False
-        if self._latest_seq == -1 and seq != 0:
-            return False
-        self._latest_seq = seq
-        self._deadline = get_running_loop().time() + WATCHDOG_SECONDS
-        if self.robot.set_targets(*wheel_targets(throttle, steering)):
-            self.publish_status()
-        return True
+        return self.physical.drive(self, arm_id, seq, throttle, steering)
 
     def stop(self, reason: str) -> bool:
-        if self.physical is not None:
-            return self.physical.stop(self, reason)
-        if self._watchdog is not None:
-            self._watchdog.cancel()
-            self._watchdog = None
-        self.arm_id = None
-        self.robot.set_targets(0, 0)
-        self.stop_reason = reason
-        self.publish_status()
-        return True
-
-    def expire_if_due(self) -> None:
-        if self.arm_id is not None and get_running_loop().time() >= self._deadline:
-            self.stop("watchdog-timeout")
-
-    def _check_watchdog(self) -> None:
-        self.expire_if_due()
-        if self.arm_id is not None:
-            self._watchdog = get_running_loop().call_at(self._deadline, self._check_watchdog)
+        return self.physical.stop(self, reason)
 
     def publish_status(self) -> None:
         status = session_status(
@@ -103,14 +53,9 @@ class Session:
             camera_connected="camera" in self.participants,
             camera_streaming=self.camera_streaming,
             pair_id=self.pair_id,
-            left=self.robot.left,
-            right=self.robot.right,
-            stop_reason=self.stop_reason,
-            physical_status=self.physical.status() if self.physical else None,
+            robot=self.physical.status(),
         )
-        arm_id = self.arm_id
-        if self.physical is not None and self.physical.owner is self:
-            arm_id = self.physical.arm_id
+        arm_id = self.physical.arm_id if self.physical.owner is self else None
         for role, participant in self.participants.items():
             if role == "driver" and arm_id is not None:
                 participant.put_nowait({**status, "armId": arm_id})
@@ -122,9 +67,9 @@ class Session:
 class SessionManager:
     """Atualizar as sessões sem esperar por operações de rede."""
 
-    def __init__(self) -> None:
+    def __init__(self, physical: PhysicalController) -> None:
         self._sessions: dict[str, Session] = {}
-        self.physical: PhysicalController | None = None
+        self.physical = physical
         self.monitor_changed: Callable[[], None] = lambda: None
         self.preview: PreviewRelay | None = None
 
@@ -136,10 +81,6 @@ class SessionManager:
     def monitor_sessions(self) -> list[dict[str, object]]:
         result = []
         for session_id, session in sorted(self._sessions.items()):
-            physical = session.physical
-            drive_phase = "armed" if session.arm_id is not None else "idle"
-            if physical is not None and physical.owner is session:
-                drive_phase = physical.phase
             result.append({
                 "id": session_id,
                 "driverConnected": "driver" in session.participants,
@@ -149,13 +90,8 @@ class SessionManager:
                 "video": session.driver_video,
                 "motion": session.driver_motion,
                 "lastDriveAt": session.last_drive_at,
-                "drivePhase": drive_phase,
-                "robot": physical.status() if physical else {
-                    "mode": "simulated",
-                    "left": session.robot.left,
-                    "right": session.robot.right,
-                    "stopReason": session.stop_reason,
-                },
+                "drivePhase": self.physical.phase if self.physical.owner is session else "idle",
+                "robot": self.physical.status(),
             })
         return result
 
@@ -196,9 +132,7 @@ class SessionManager:
         else:
             session.driver_motion = None
             session.last_drive_at = None
-        if role == "driver" and (
-            session.arm_id is not None or (session.physical and session.physical.owner is session)
-        ):
+        if role == "driver" and self.physical.owner is session:
             session.stop("driver-disconnected")
         elif session.participants:
             session.publish_status()

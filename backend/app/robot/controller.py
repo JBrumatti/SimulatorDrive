@@ -12,9 +12,9 @@ COMMAND_ATTEMPTS = 3
 STOP_ATTEMPTS = 10
 
 
-def bench_targets(base: int, steering: float) -> tuple[int, int]:
-    delta = round(min(20, 60 - base) * steering)
-    return base + delta, base - delta
+def bench_targets(base: int, throttle: float, steering: float) -> tuple[int, int]:
+    delta = min(20, 60 - base) * steering
+    return round(throttle * (base + delta)), round(throttle * (base - delta))
 
 
 class PhysicalController:
@@ -22,12 +22,12 @@ class PhysicalController:
     DRIVE_INTERVAL_SECONDS = 0.10
 
     def __init__(
-        self, node_id: str, base_speed: int, changed: Callable[[], None], connect=connect_tdm,
+        self, node_id: str, base_speed: int, changed: Callable[[], None], connect=None,
     ):
         self.node_id = node_id
         self.base_speed = base_speed
         self.changed = changed
-        self.connect = connect
+        self.connect = connect if connect is not None else connect_tdm
         self.phase = "unavailable"
         self.detail = "A procurar o Thymio no TDM local."
         self.targets: tuple[int, int] | None = None
@@ -64,7 +64,7 @@ class PhysicalController:
         self.changed()
         return True
 
-    def drive(self, session, arm_id: str, seq: int, steering: float) -> bool:
+    def drive(self, session, arm_id: str, seq: int, throttle: float, steering: float) -> bool:
         if self.phase not in ("arming", "armed") or self.owner is not session or self.arm_id != arm_id:
             return False
         now = asyncio.get_running_loop().time()
@@ -73,9 +73,11 @@ class PhysicalController:
             return False
         if seq <= self._latest_seq or (self._latest_seq == -1 and seq != 0):
             return False
+        if self.phase == "arming" and (throttle != 0 or steering != 0):
+            return False
         self._latest_seq = seq
         self._deadline = now + self.WATCHDOG_SECONDS
-        self._latest = bench_targets(self.base_speed, steering)
+        self._latest = bench_targets(self.base_speed, throttle, steering)
         self._wake.set()
         return True
 
@@ -242,7 +244,14 @@ class PhysicalController:
             elif self.phase == "armed" and self._latest is not None and loop.time() >= next_drive_at:
                 # The phone can update faster than the radio. Send only its
                 # latest targets and leave time for the matching confirmation.
-                targets, self._latest = self._latest, None
+                targets = self._latest
+                # As rodas têm o mesmo sentido. A soma indica esse sentido,
+                # mesmo que um dos alvos tenha sido arredondado para zero.
+                if self.targets is not None and sum(self.targets) * sum(targets) < 0:
+                    # Confirma o neutro antes de voltar a ler o comando mais recente.
+                    targets = (0, 0)
+                else:
+                    self._latest = None
                 next_drive_at = loop.time() + self.DRIVE_INTERVAL_SECONDS
                 if self._seq > 32767:
                     self.stop(self.owner, "sequence-limit")

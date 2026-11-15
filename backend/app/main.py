@@ -14,15 +14,10 @@ from .session.manager import SessionManager
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = Settings.from_env()
-    app.state.settings = settings
-    manager = app.state.sessions = SessionManager()
-    if settings.robot_mode == "simulated":
-        yield
-        return
-
-    controller = manager.physical = PhysicalController(
-        settings.node_id, settings.base_speed, manager.publish_status,
+    controller = PhysicalController(
+        settings.node_id, settings.base_speed, lambda: manager.publish_status(),
     )
+    manager = app.state.sessions = SessionManager(controller)
     worker = create_task(controller.run())
     try:
         yield

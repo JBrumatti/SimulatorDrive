@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter
 
 router = APIRouter()
 
 
 @router.get("/health")
-async def health(request: Request) -> dict[str, str]:
-    return {"status": "ok", "robotMode": request.app.state.settings.robot_mode}
+async def health() -> dict[str, str]:
+    return {"status": "ok", "robotMode": "thymio"}

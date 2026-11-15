@@ -35,30 +35,37 @@ O Vite gera os ficheiros do frontend durante a compilação. Em execução, o Fa
 
 ## Execução no computador
 
-Na raiz do projeto, arranca o simulador num terminal.
+Liga o dongle USB emparelhado, abre o Thymio Suite e liberta o nó caso esteja ocupado no Aseba Studio. As dependências do projeto já incluem o `tdmclient`. Identifica o Thymio Wireless no TDM local.
+
+```bash
+.venv/bin/python -m tdmclient list --tdmaddr=127.0.0.1
+```
+
+Em PowerShell, usa `.\.venv\Scripts\python.exe -m tdmclient list --tdmaddr=127.0.0.1`. Define `SMARTDRIVE_TDM_NODE_ID` com o identificador encontrado e arranca o backend a partir da raiz. Se a tua configuração ainda define `SMARTDRIVE_ROBOT_MODE`, retira essa variável do terminal e do `.env`. Mantém um único processo do backend e o TDM em localhost.
 
 **Linux e macOS**
 
 ```bash
-SMARTDRIVE_ROBOT_MODE=simulated .venv/bin/python -m uvicorn app.main:app --app-dir backend \
+export SMARTDRIVE_TDM_NODE_ID='ID_DO_NO'
+.venv/bin/python -m uvicorn app.main:app --app-dir backend \
   --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
 ```
 
 **Windows PowerShell**
 
 ```powershell
-$env:SMARTDRIVE_ROBOT_MODE = 'simulated'
+$env:SMARTDRIVE_TDM_NODE_ID = 'ID_DO_NO'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
 ```
 
-Abre <http://127.0.0.1:8765> e verifica <http://127.0.0.1:8765/api/health>. O resultado esperado é `{"status":"ok","robotMode":"simulated"}`. Podes verificar a sessão em duas janelas do mesmo computador, usando um papel distinto em cada uma.
+Abre <http://127.0.0.1:8765> e verifica <http://127.0.0.1:8765/api/health>. O resultado `{"status":"ok","robotMode":"thymio"}` confirma que o servidor está a responder. Se o robô ficar inacessível, o Driver e o painel indicam **Indisponível** e bloqueiam a marcha até o Thymio confirmar alvos a zero. Para armar, abre a aplicação por HTTPS.
 
 ## Acesso nos telemóveis com ngrok
 
-Com o FastAPI em execução, abre o túnel num segundo terminal.
+Configura uma política do ngrok que autentique e autorize apenas a equipa. O identificador da sessão serve para emparelhar os dispositivos. Com o FastAPI em execução, abre o túnel num segundo terminal e confirma que o acesso é recusado a partir de uma janela sem sessão autorizada. [Restrição de acesso por email no ngrok](https://ngrok.com/docs/gateway/traffic-policy/examples/oauth-protection).
 
 ```bash
-ngrok http http://127.0.0.1:8765
+ngrok http http://127.0.0.1:8765 --traffic-policy-file caminho-da-politica.yml
 ```
 
 Abre o URL **HTTPS** mostrado pelo ngrok nos dois telemóveis. Se a página de aviso do ngrok aparecer, toca em **Visit Site**. O túnel expõe a aplicação e a sinalização pela mesma origem. O navegador liga-se à sessão por `wss://`. Mantém o FastAPI e o ngrok ativos durante o ensaio e termina o túnel com `Ctrl+C`. [WebSockets no ngrok](https://ngrok.com/docs/using-ngrok-with/websockets).
@@ -72,18 +79,17 @@ Abre o URL **HTTPS** mostrado pelo ngrok nos dois telemóveis. Se a página de a
 
 O vídeo WebRTC segue diretamente entre os dispositivos. Se ambos aparecem ligados mas falta vídeo, verifica as permissões da câmara e se a rede permite comunicação entre clientes. Depois, desativa e volta a ativar a câmara. A variável opcional `VITE_SMARTDRIVE_STUN_URL`, definida antes da compilação, permite indicar um servidor STUN para ajudar os dispositivos a estabelecer a ligação direta. [Detalhes do vídeo](protocolo.md#sinalização-webrtc).
 
-### Giroscópio e marcha simulada
+### Diagnóstico do giroscópio
 
-- Para verificar o giroscópio, entra como **Driver**, abre **Diagnóstico do giroscópio** e toca em **Ativar giroscópio**. Aceita a permissão se for pedida e roda o telemóvel. Confirma **Dados recebidos pelo PC** na interface e `Giroscopio sessao=…` no terminal do FastAPI.
-- Para testar o controlo, desbloqueia a rotação, segura o telemóvel na horizontal e toca em **Ativar inclinação**, **Calibrar neutro** e **Armar marcha**. Inclina o telemóvel e observa os alvos das rodas na vista normal. Toca em **STOP** e confirma a paragem e os dois alvos a zero. [Controlo simulado](protocolo.md#comandos-e-estado).
+Entra como **Driver**, abre **Diagnóstico do giroscópio** e toca em **Ativar giroscópio**. Aceita a permissão se for pedida e roda o telemóvel. Confirma **Dados recebidos pelo PC** na interface e `Giroscopio sessao=…` no terminal do FastAPI.
 
 ## Painel do servidor
 
-Corre `npm run build` em `frontend/` para compilar a aplicação dos telemóveis e o módulo de vídeo do painel. Depois usa o comando abaixo a partir da raiz do projeto para arrancar as duas aplicações no mesmo processo. Se outro servidor já estiver a usar a porta 8765, encerra esse processo antes de arrancar. A opção `--app-port` permite escolher outra porta para a aplicação e `--monitor-port` escolhe a do painel.
+Corre `npm run build` em `frontend/` para compilar a aplicação dos telemóveis e o módulo de vídeo do painel. Com `SMARTDRIVE_TDM_NODE_ID` definido no terminal, usa o comando abaixo a partir da raiz do projeto para arrancar as duas aplicações no mesmo processo. Se outro servidor já estiver a usar a porta 8765, encerra esse processo antes de arrancar. A opção `--app-port` permite escolher outra porta para a aplicação e `--monitor-port` escolhe a do painel.
 
 ```bash
 mkdir -p certs
-SMARTDRIVE_ROBOT_MODE=simulated .venv/bin/python -u -m backend.app.monitor \
+.venv/bin/python -u -m backend.app.monitor \
   2>&1 | tee -a certs/thymio-bancada.log
 ```
 
@@ -97,40 +103,25 @@ No Windows, usa PowerShell 7 para gravar o log em UTF-8. [Referência do Tee-Obj
 
 ```powershell
 New-Item -ItemType Directory -Force -Path certs | Out-Null
-$env:SMARTDRIVE_ROBOT_MODE = 'simulated'
 .\.venv\Scripts\python.exe -u -m backend.app.monitor 2>&1 | Tee-Object -FilePath .\certs\thymio-bancada.log -Append
 ```
 
-Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho. Para usar o painel num ensaio físico, mantém as definições e a política de acesso descritas na secção seguinte ao arrancar o módulo `backend.app.monitor`.
+Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 
 ## Ensaio físico pelo dongle
 
-O modo físico requer acesso HTTPS reservado à equipa. O identificador da sessão emparelha os dispositivos, pelo que o comando de túnel público acima se destina ao simulador. Antes de usar o ngrok com o Thymio ligado, configura uma política que autentique e autorize apenas a equipa e verifica que uma janela sem sessão autorizada fica bloqueada. [Restrição de acesso por email no ngrok](https://ngrok.com/docs/gateway/traffic-policy/examples/oauth-protection).
-
-1. Liga o dongle USB emparelhado, abre o Thymio Suite e liberta o nó caso esteja ocupado no Aseba Studio. Nos primeiros ensaios, mantém as rodas levantadas.
-2. Instala as dependências de hardware no ambiente virtual e identifica o nó. Em PowerShell, substitui `.venv/bin/python` por `.\.venv\Scripts\python.exe`.
-
-   ```bash
-   .venv/bin/python -m pip install -r backend/requirements-hardware.txt
-   .venv/bin/python -m tdmclient list --tdmaddr=127.0.0.1
-   ```
-
-3. Substitui `SMARTDRIVE_ROBOT_MODE=simulated` por `SMARTDRIVE_ROBOT_MODE=thymio` no comando do teu sistema e define `SMARTDRIVE_TDM_NODE_ID` no mesmo terminal antes de arrancar o FastAPI. Em Bash, usa `export SMARTDRIVE_TDM_NODE_ID='ID_DO_NO'`. Em PowerShell, usa `$env:SMARTDRIVE_TDM_NODE_ID = 'ID_DO_NO'`. Mantém um único processo do backend e o TDM em localhost.
-4. Arranca o túnel com a política preparada. No endereço HTTPS autorizado, confirma `robotMode: thymio` em `/api/health`. Na vista Driver, confirma **Thymio Wireless** e aguarda a indicação de que o robô está desarmado e pronto.
-
-   ```bash
-   ngrok http http://127.0.0.1:8765 --traffic-policy-file caminho-da-politica.yml
-   ```
-
-5. Calibra na horizontal, arma no neutro e verifica os alvos das rodas. Com a velocidade base padrão, o neutro pede `40 / 40`. Verifica a viragem para os dois lados e o **STOP** com as rodas levantadas. Confirma visualmente a paragem nos ensaios de perda de ligação. [Ensaios de bancada](validacao.md#funcionalidades-atuais).
+1. Levanta as rodas antes de armar. Abre a aplicação por HTTPS, com acesso reservado à equipa, e entra como **Driver**. Confirma **Thymio Wireless**, o estado **Desarmado** e os dois alvos a zero.
+2. Desbloqueia a rotação e segura o telemóvel em paisagem numa posição confortável. Toca em **Ativar inclinação**, **Calibrar neutro** e **Armar marcha**. Mantém essa posição até aparecer **Marcha armada** e confirma `0 / 0`.
+3. Afasta a borda superior do ecrã para avançar e aproxima-a para recuar. Inclina mais para aumentar a velocidade e baixa a borda de um lado para virar enquanto o robô se move. Volta ao neutro para parar as rodas mantendo a marcha armada. Confirma os gestos nas duas orientações de paisagem.
+4. Carrega em **STOP** nos dois sentidos de marcha e confirma as rodas paradas e `0 / 0`. Repete os ensaios de perda de ligação e de entrada com as rodas levantadas. [Ensaios de bancada](validacao.md#funcionalidades-atuais).
 
 ## Configuração
 
 | Variável | Valor padrão | Quando usar |
 | --- | --- | --- |
-| `SMARTDRIVE_ROBOT_MODE` | `simulated` | Seleciona `simulated` ou `thymio` ao arrancar o backend. |
-| `SMARTDRIVE_TDM_NODE_ID` | Vazio | Obrigatória em modo físico. Usa o identificador indicado pelo TDM. |
-| `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Ajuste de bancada em modo físico. Declara um inteiro entre 40 e 55 antes de arrancar. |
+| `SMARTDRIVE_TDM_NODE_ID` | Vazio | Obrigatória. Usa o identificador do Thymio Wireless indicado pelo TDM. |
+| `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com a inclinação máxima. Aceita inteiros entre 40 e 55. |
+| `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
 | `VITE_SMARTDRIVE_STUN_URL` | Vazio | URL STUN opcional para a compilação do frontend. |
 
 Os comandos passam as variáveis ao processo. Um ficheiro `.env` precisa de ser carregado pelo teu terminal antes de arrancar o backend. O watchdog atual usa 300 ms definidos no código.

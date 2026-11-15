@@ -23,12 +23,12 @@
 
       <section class="overview" aria-label="Resumo do servidor">
         <dl class="summary">
-          <div><dt>Modo do robô</dt><dd id="robot-mode">—</dd></div>
+          <div><dt>Robô</dt><dd>Thymio Wireless</dd></div>
           <div><dt>Sessões ativas</dt><dd id="session-count" class="metric">—</dd></div>
           <div><dt>Dispositivos ligados</dt><dd id="device-count" class="metric">—</dd></div>
           <div><dt>PC ↔ Thymio</dt><dd id="thymio-link" class="signal">—</dd></div>
         </dl>
-        <div id="physical-details" class="physical-details" hidden>
+        <div class="physical-details">
           <p id="thymio-detail" class="muted"></p>
           <dl class="readings">
             <div><dt>Roda esquerda</dt><dd id="thymio-left">—</dd></div>
@@ -97,11 +97,6 @@
             <dd class="muted" data-field="rotation" hidden></dd>
           </div>
           <div><dt>Último comando de marcha</dt><dd data-field="lastDrive"></dd></div>
-          <div data-field="wheelsGroup">
-            <dt>Alvos das rodas · E / D</dt>
-            <dd data-field="wheels"></dd>
-          </div>
-          <div data-field="stopGroup"><dt>Última paragem</dt><dd data-field="stop"></dd></div>
         </dl>
       </article>
     </template>

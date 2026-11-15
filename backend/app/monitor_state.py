@@ -90,14 +90,13 @@ def timestamp() -> int:
 
 @dataclass(frozen=True)
 class PanelState:
-    robot_mode: str
-    robot: dict | None
+    robot: dict
     sessions: dict[str, dict]
     log: BenchLog
 
     def snapshot(self) -> dict:
         return {
-            "type": "snapshot", "updatedAt": timestamp(), "robotMode": self.robot_mode,
+            "type": "snapshot", "updatedAt": timestamp(), "robotMode": "thymio",
             "robot": self.robot, "sessions": list(self.sessions.values()), "log": self.log.report,
         }
 
@@ -116,9 +115,8 @@ class PanelState:
 
 
 class MonitorUpdates:
-    def __init__(self, manager: SessionManager, mode: str, log_path: Path):
+    def __init__(self, manager: SessionManager, log_path: Path):
         self.manager = manager
-        self.mode = mode
         self.log_path = log_path
         self.log = BenchLog({"state": "missing", "source": log_path.name, "lines": []})
         self.log_lock = Lock()
@@ -129,9 +127,8 @@ class MonitorUpdates:
             subscriber.set()
 
     def state(self) -> PanelState:
-        physical = self.manager.physical
         return PanelState(
-            self.mode, physical.status() if physical else None,
+            self.manager.physical.status(),
             {session["id"]: session for session in self.manager.monitor_sessions()}, self.log,
         )
 

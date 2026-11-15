@@ -73,7 +73,7 @@ function updateSession(card, session) {
     signal(field("video"), ...(VIDEO_STATES[session.video] ?? ["Captura ativa · a aguardar vídeo"]));
   }
 
-  const { motion, robot } = session;
+  const { motion } = session;
   if (motion) {
     const unit = motion.received === 1 ? "amostra" : "amostras";
     setText(field("motion"), `${motion.received} ${unit} · ${timeOf(motion.at)}`);
@@ -86,13 +86,6 @@ function updateSession(card, session) {
     field("rotation").hidden = true;
   }
   setText(field("lastDrive"), timeOf(session.lastDriveAt));
-
-  const simulated = robot.mode === "simulated";
-  field("wheelsGroup").hidden = field("stopGroup").hidden = !simulated;
-  if (simulated) {
-    setText(field("wheels"), `${robot.left.toFixed(2)} / ${robot.right.toFixed(2)}`);
-    setText(field("stop"), stopReason(robot.stopReason));
-  }
 }
 
 function renderSessions(ordered) {
@@ -129,12 +122,6 @@ function renderSessions(ordered) {
 }
 
 function renderRobot(robot) {
-  element("physical-details").hidden = robot == null;
-  if (!robot) {
-    signal(element("thymio-link"), "Em simulação");
-    return;
-  }
-
   const link = element("thymio-link");
   if (robot.phase === "unavailable") {
     signal(link, "Indisponível", "error");
@@ -236,10 +223,7 @@ element("preview-play").addEventListener("click", () => {
   element("preview-close").focus();
 });
 
-function updateSummary({ robotMode, robot, updatedAt }, sessionsChanged) {
-  if (robotMode !== undefined) {
-    setText(element("robot-mode"), robotMode === "thymio" ? "Thymio Wireless" : "Simulado");
-  }
+function updateSummary({ robot, updatedAt }, sessionsChanged) {
   if (robot !== undefined) renderRobot(robot);
   if (sessionsChanged) {
     const ordered = orderedSessions();

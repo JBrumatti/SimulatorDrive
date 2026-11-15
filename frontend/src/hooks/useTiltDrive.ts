@@ -7,7 +7,7 @@ import {
 
 type DriveState =
   | { phase: "idle" }
-  | { phase: "arming" }
+  | { phase: "arming"; armId: string | null; seq: number }
   | { phase: "armed"; armId: string; seq: number }
   | { phase: "stopping"; reason: StopReason; awaitingArm: boolean };
 
@@ -51,26 +51,27 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
 
   function receiveStatus(status: SessionStatus) {
     const state = drive.current;
-    if (status.robot.mode === "thymio") {
-      const { phase } = status.robot;
-      if (phase === "unconfirmed" || phase === "unavailable") {
-        transition({ phase: "idle" });
-        return;
-      }
-      if (state.phase === "stopping" && phase === "idle") {
-        transition({ phase: "idle" });
-        return;
-      }
+    const { phase } = status.robot;
+    if (phase === "unconfirmed" || phase === "unavailable") {
+      if (state.phase !== "idle") transition({ phase: "idle" });
+      return;
     }
-    if (state.phase === "arming" && status.armId) {
-      transition({ phase: "armed", armId: status.armId, seq: 0 });
-      tick();
-    } else if (state.phase === "armed" && !status.armId) {
+    if (state.phase === "arming") {
+      if (phase === "arming" && status.armId && state.armId === null) {
+        state.armId = status.armId;
+        tick();
+      } else if (phase === "armed" && status.armId && status.armId === state.armId) {
+        transition({ phase: "armed", armId: status.armId, seq: state.seq });
+        tick();
+      } else if (state.armId && !status.armId) {
+        transition({ phase: "idle" });
+      }
+    } else if (state.phase === "armed" && status.armId !== state.armId) {
       transition({ phase: "idle" });
     } else if (state.phase === "stopping") {
-      if (status.armId && state.awaitingArm) {
+      if (status.armId || phase === "stopping") {
         state.awaitingArm = false;
-      } else if (!status.armId && !state.awaitingArm && status.robot.stopReason === state.reason) {
+      } else if (phase === "idle" && (!state.awaitingArm || status.robot.stopReason === state.reason)) {
         transition({ phase: "idle" });
       }
     }
@@ -97,7 +98,7 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     const command: ControlCommand = inputCause
       ? { type: "stop", reason: "input-unavailable", inputCause }
       : { type: "stop", reason: "operator" };
-    transition({ phase: "stopping", reason: command.reason, awaitingArm: state.phase === "arming" });
+    transition({ phase: "stopping", reason: command.reason, awaitingArm: state.phase === "arming" && !state.armId });
     if (!send(command)) transition({ phase: "idle" });
   }
 
@@ -124,7 +125,7 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     const sample = freshReading();
     const origin = neutral.current;
     if (!sample) {
-      if (reading.current || drive.current.phase === "armed") {
+      if (reading.current || drive.current.phase === "armed" || drive.current.phase === "arming") {
         if (document.hidden) loseInput("page-hidden");
         else if (origin && origin.landscape !== currentLandscape()) loseInput("orientation-changed");
         else loseInput("reading-expired");
@@ -138,9 +139,11 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
       loseInput("orientation-changed");
       return;
     }
-    setCentered(axes.throttle === 0 && axes.steering === 0);
+    const centered = axes.throttle === 0 && axes.steering === 0;
+    setCentered(centered);
     const state = drive.current;
-    if (state.phase === "armed" && send({ type: "drive", armId: state.armId, seq: state.seq, ...axes })) {
+    if ((state.phase === "armed" || (state.phase === "arming" && centered)) && state.armId
+      && send({ type: "drive", armId: state.armId, seq: state.seq, ...axes })) {
       state.seq += 1;
     }
   }
@@ -203,7 +206,7 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     setError(null);
     const axes = tiltAxes(sample, neutral.current);
     if (axes?.throttle === 0 && axes.steering === 0 && send({ type: "arm", control: "tilt" })) {
-      transition({ phase: "arming" });
+      transition({ phase: "arming", armId: null, seq: 0 });
     }
   }
 

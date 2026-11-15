@@ -39,8 +39,10 @@ onevent sd_arm
 onevent sd_drive
   if event.args[0] == channel_high and event.args[1] == channel_low and
      epoch != 0 and event.args[2] == epoch and event.args[3] >= 0 then
-    if event.args[3] > last_seq and event.args[4] >= 20 and event.args[4] <= 60 and
-       event.args[5] >= 20 and event.args[5] <= 60 then
+    if event.args[3] > last_seq and event.args[4] >= -60 and event.args[4] <= 60 and
+       event.args[5] >= -60 and event.args[5] <= 60 and
+       ((event.args[4] >= 0 and event.args[5] >= 0) or
+        (event.args[4] <= 0 and event.args[5] <= 0)) then
       last_seq = event.args[3]
       motor.left.target = event.args[4]
       motor.right.target = event.args[5]

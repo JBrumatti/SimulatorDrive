@@ -6,7 +6,7 @@ O backend e o frontend definem as mensagens em `backend/app/api/protocol.py` e `
 
 | Entrada | Finalidade |
 | --- | --- |
-| `GET /api/health` | Indicar disponibilidade do backend e modo do robô. |
+| `GET /api/health` | Confirmar que o backend responde. `robotMode` mantém o valor `thymio` por compatibilidade. |
 | `WS /api/ws/{sessionId}/{role}` | Emparelhar os dispositivos, trocar estado e sinalização e receber comandos. |
 
 `sessionId` tem de 1 a 32 caracteres, com letras minúsculas, dígitos e hífen, começando por letra ou dígito. `role` é `driver` ou `camera`. O papel é atribuído ao aceitar a ligação. Uma segunda ligação com o mesmo papel na sessão recebe o erro `role-in-use` e fecha. Os papéis ficam disponíveis ao desligar.
@@ -17,14 +17,14 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 
 | Tipo | Sentido | Campos e efeito |
 | --- | --- | --- |
-| `arm` | Driver → servidor | `control: "tilt"` pede marcha por inclinação. Se o pedido for autorizado, um novo `armId` chega ao Driver no `status`. No modo físico, o pedido requer HTTPS. |
-| `drive` | Driver → servidor | `armId`, `seq`, `throttle` e `steering`. Eixos em `[-1, 1]`. `seq` é inteiro crescente a partir de zero por autorização. |
+| `arm` | Driver → servidor | `control: "tilt"` pede marcha por inclinação. Requer HTTPS e que o Thymio esteja disponível e desarmado. O pedido aceite devolve um novo `armId` no `status`, com `robot.phase: "arming"`. |
+| `drive` | Driver → servidor | `armId`, `seq`, `throttle` e `steering`. Eixos em `[-1, 1]`. `seq` é inteiro crescente a partir de zero por autorização. Durante `arming`, ambos os eixos têm de ser zero. |
 | `stop` | Driver → servidor | `reason` vale `operator` ou `input-unavailable`. O Driver inclui `inputCause` para diagnosticar perda de inclinação. Invalida a autorização e pede alvos a zero. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
 | `video-status` | Driver → servidor | `pairId` e `state` (`playing`, `stalled`, `blocked` ou `failed`). Alimenta o painel local com o estado observado no Driver. O servidor ignora relatórios de uma negociação anterior. |
 | `motion-sample` | Driver → servidor | `seq` crescente e `rotationRate` com `alpha`, `beta` e `gamma` em graus por segundo. Telemetria disponível com o Driver sozinho. |
 | `motion-ack` | Servidor → Driver | `seq` da amostra confirmada e `received` com o total aceite nessa ligação. |
-| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId` e `robot` com `mode`, `left`, `right` e `stopReason`. O modo físico acrescenta `phase` e `detail` e usa `null` quando faltam alvos confirmados. Só o Driver autorizado recebe `armId`. |
+| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId` e `robot` com `mode: "thymio"`, `left`, `right`, `stopReason`, `phase` e `detail`. Os alvos são inteiros assinados ou `null` quando não estão confirmados. Só o Driver autorizado recebe `armId`. |
 | `error` | Servidor → cliente | `code` como `role-in-use`, `invalid-message` ou `forbidden-message`. Uma recusa recuperável de comando inclui `recoverable: true` e o nome do `command`. |
 
 No teste do giroscópio, o Driver envia apenas amostras novas a até 10 Hz. Cada eixo é um número finito ou `null` e pelo menos um eixo tem valor numérico. A primeira amostra tem confirmação imediata. Depois, o servidor confirma a amostra mais recente no momento de cada atualização, com pelo menos um segundo entre confirmações. O servidor fecha com `1008` após `invalid-message` para um frame inválido ou `forbidden-message` para um tipo ou papel sem autorização.
@@ -35,9 +35,9 @@ Exemplo de comando:
 {"type":"drive","armId":"identificador-do-servidor","seq":42,"throttle":0.6,"steering":-0.2}
 ```
 
-O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 20–30 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O servidor publica alterações de estado, incluindo expiração do prazo.
+O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 25 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O Driver aguarda `robot.phase: "armed"` antes de enviar eixos diferentes de zero. Essa fase confirma que o Thymio aceitou armar com ambos os alvos a zero.
 
-No simulador, `throttle > 0` corresponde a avanço e `steering > 0` a viragem para a direita. Os alvos `left = throttle + steering` e `right = throttle - steering` usam o mesmo fator de escala quando um deles ultrapassa o limite. No modo físico, a velocidade base vem da configuração e a inclinação lateral define o diferencial. [Integração física](ambiente.md#ensaio-físico-pelo-dongle).
+`throttle > 0` corresponde a avanço e `throttle < 0` a marcha atrás. `steering > 0` reduz a magnitude da roda direita em relação à esquerda. Com `delta = min(20, 60 - base) × steering`, o backend arredonda `throttle × (base + delta)` para a roda esquerda e `throttle × (base - delta)` para a direita. A magnitude de cada alvo fica limitada a 60. `throttle: 0` pede `0 / 0` mantendo a autorização. Se a inclinação inverter o sentido sem que o Thymio tenha confirmado alvos a zero, o servidor envia `0 / 0` e aguarda a confirmação antes de considerar o comando mais recente. [Ensaio pelo dongle](ambiente.md#ensaio-físico-pelo-dongle).
 
 ## Sinalização WebRTC
 

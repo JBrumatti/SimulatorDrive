@@ -84,10 +84,7 @@ def session_status(
     camera_connected: bool,
     camera_streaming: bool,
     pair_id: str | None,
-    left: float,
-    right: float,
-    stop_reason: str | None,
-    physical_status: dict | None = None,
+    robot: dict,
 ) -> dict[str, object]:
     return {
         "type": "status",
@@ -95,5 +92,5 @@ def session_status(
         "cameraConnected": camera_connected,
         "cameraStreaming": camera_streaming,
         "pairId": pair_id,
-        "robot": physical_status or {"mode": "simulated", "left": left, "right": right, "stopReason": stop_reason},
+        "robot": robot,
     }

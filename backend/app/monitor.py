@@ -30,9 +30,7 @@ async def monitor_lifespan(monitor_app: FastAPI):
     path = Path(environ.get("SMARTDRIVE_BENCH_LOG") or DEFAULT_LOG).expanduser()
     async with app.router.lifespan_context(app):
         manager = app.state.sessions
-        updates = MonitorUpdates(
-            manager, app.state.settings.robot_mode, path,
-        )
+        updates = MonitorUpdates(manager, path)
         monitor_app.state.updates = updates
         monitor_app.state.preview = manager.preview = PreviewRelay(manager)
         manager.monitor_changed = updates.changed

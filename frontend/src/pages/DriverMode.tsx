@@ -17,33 +17,34 @@ const STOP_REASONS = new Map([
 ]);
 
 function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["robot"] }) {
-  const physical = robot.mode === "thymio" ? robot : null;
   const stateLabel = {
     idle: robot.stopReason ? "Paragem confirmada" : "Desarmado",
     arming: "A aguardar autorização",
     armed: "Marcha armada",
     stopping: "A aguardar confirmação da paragem",
   }[tilt.phase];
-  const physicalLabel = physical && {
+  const robotLabel = {
     unavailable: "Robô indisponível",
     unconfirmed: "Paragem sem confirmação",
     idle: stateLabel,
     arming: "A armar",
     armed: tilt.phase === "armed" ? "Marcha armada" : "Robô em uso",
     stopping: "A parar",
-  }[physical.phase];
-  const canArm = !physical || physical.phase === "idle";
+  }[robot.phase];
+  const canArm = robot.phase === "idle";
 
   let instructions = "Mantém o telemóvel na horizontal para conduzir.";
   if (tilt.input === "on") {
     if (!tilt.hasReading) {
       instructions = "Sem leituras de inclinação. Desbloqueia a rotação e coloca o telemóvel na horizontal.";
     } else if (!tilt.calibrated) {
-      instructions = "Segura o telemóvel na posição de marcha em linha reta e calibra.";
+      instructions = "Segura o telemóvel na posição em que queres manter o Thymio parado e calibra.";
     } else if (tilt.phase === "idle" && !tilt.centered) {
       instructions = "Volta à posição neutra para armar.";
+    } else if (tilt.phase === "arming") {
+      instructions = "Mantém o telemóvel no neutro até a marcha ficar armada.";
     } else if (tilt.phase === "armed") {
-      instructions = "Inclina o telemóvel para conduzir.";
+      instructions = "Afasta a borda superior para avançar, aproxima-a para recuar e baixa um lado para virar.";
     } else {
       instructions = "Neutro calibrado.";
     }
@@ -53,7 +54,7 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
     <section className="tilt-panel" aria-label="Controlo por inclinação">
       <div className="tilt-setup">
         <div>
-          <p className="tilt-state" role="status">{physicalLabel || stateLabel}</p>
+          <p className="tilt-state" role="status">{robotLabel}</p>
           <p className={tilt.error ? "error" : "hint"} role={tilt.error ? "alert" : undefined}>
             {tilt.error ?? instructions}
           </p>
@@ -75,11 +76,11 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
       </div>
       <div className="tilt-details">
         <dl className="wheel-targets">
-          <div><dt>Roda esquerda</dt><dd>{robot.left?.toFixed(physical ? 0 : 2) ?? "—"}</dd></div>
-          <div><dt>Roda direita</dt><dd>{robot.right?.toFixed(physical ? 0 : 2) ?? "—"}</dd></div>
+          <div><dt>Roda esquerda</dt><dd>{robot.left ?? "—"}</dd></div>
+          <div><dt>Roda direita</dt><dd>{robot.right ?? "—"}</dd></div>
         </dl>
         {robot.stopReason && <p>Última paragem · {STOP_REASONS.get(robot.stopReason) ?? robot.stopReason}</p>}
-        {physical?.detail && <p role="status">{physical.detail}</p>}
+        {robot.detail && <p role="status">{robot.detail}</p>}
       </div>
     </section>
   );

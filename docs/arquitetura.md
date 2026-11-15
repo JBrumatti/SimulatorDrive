@@ -33,7 +33,7 @@ O WebSocket local `/api/monitor/ws` fornece o estado das sessões, o estado do T
 
 ## Controlo e paragem
 
-O FastAPI mantém a associação entre Driver e Camera em memória. Cada sessão simulada tem o seu próprio estado. No modo físico, um único Driver pode ter autorização sobre o Thymio selecionado. O backend envia os alvos para as rodas pelo TDM. O programa local no robô usa um temporizador para parar as rodas se deixar de receber atualizações válidas.
+O FastAPI mantém a associação entre Driver e Camera em memória. Todas as sessões partilham um único Thymio Wireless, selecionado por `SMARTDRIVE_TDM_NODE_ID`. Um único Driver pode ter autorização de marcha. O backend envia alvos positivos para avançar, negativos para recuar e espera pela confirmação de alvos a zero antes de inverter. O programa local no robô usa um temporizador para parar as rodas se deixar de receber atualizações válidas.
 
 A marcha fica desarmada no arranque e após uma reconexão. **STOP**, perda do Driver, perda de entrada de inclinação ou ausência de comandos válidos provocam a paragem. A interface assinala a falta de vídeo. O bloqueio da marcha por perda de vídeo e a proteção local por proximidade fazem parte do trabalho previsto. [Plano de desenvolvimento](plano.md).
 

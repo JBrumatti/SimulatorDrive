@@ -1,15 +1,17 @@
 # Plano de validação
 
-Preparar o modo simulado, o FastAPI e o endereço HTTPS segundo o [guia de execução](ambiente.md). Para ensaios físicos, seguir a preparação específica do dongle e de acesso ao robô.
+Preparar o Thymio Wireless, o dongle, o FastAPI e o endereço HTTPS reservado à equipa. Levantar as rodas antes de armar no ensaio de bancada. [Guia de execução](ambiente.md#ensaio-físico-pelo-dongle).
 
 ## Funcionalidades atuais
 
 | Ensaio | Resultado esperado |
 | --- | --- |
 | Dois papéis na mesma sessão | Driver e Camera veem o emparelhamento. Um segundo Driver é rejeitado. Sessões diferentes ficam isoladas. |
-| Comandos simulados | Neutro dá zero. Avanço, marcha atrás e viragem produzem os alvos esperados. A saturação preserva a proporção entre rodas. |
+| Disponibilidade do Thymio | Sem ID configurado, o servidor recusa o arranque. Com ID e sem ligação ao robô, o Driver e o painel indicam indisponibilidade, mostram alvos desconhecidos e bloqueiam a marcha. |
+| Marcha por inclinação | Em ambas as orientações de paisagem, armar no neutro mantém `0 / 0`. Afastar e aproximar a borda superior geram alvos positivos e negativos. Durante a marcha, inclinar para um lado abranda a roda desse lado. Registar quando cada roda começa a rodar em cada sentido. |
+| Neutro e inversão | Voltar ao neutro confirma `0 / 0` e mantém a autorização. Inclinar só para o lado continua a pedir zero. Ao inverter, os alvos passam por zero confirmado antes de mudar de sinal. |
 | STOP e comandos atrasados | Os alvos vão a zero e um comando de uma autorização anterior não volta a mover as rodas. |
-| Driver desligado ou sem novos comandos | Ambos os motores param. Voltar a ligar exige rearmar. |
+| Driver desligado, sensores indisponíveis ou ecrã rodado | Ambos os motores param. É necessário voltar ao neutro e rearmar. Ao mudar de orientação, é preciso calibrar de novo. |
 | Vídeo interrompido ou congelado | O Driver assinala a perda de imagem. |
 | Ecrã inteiro | A Camera mantém a pré-visualização. No Driver em paisagem, vídeo, STOP e saída ficam acessíveis. |
 | Falha do backend ou do dongle | O temporizador local do Thymio para os motores. Fazer primeiro com rodas levantadas. |
@@ -17,7 +19,7 @@ Preparar o modo simulado, o FastAPI e o endereço HTTPS segundo o [guia de execu
 
 ## Painel no PC
 
-Arrancar o servidor nas portas padrão e apontar o ngrok a `127.0.0.1:8765` em modo simulado. Abrir o painel em `127.0.0.1:8766`. Para repetir com o robô real, seguir as condições do ensaio físico no [guia de execução](ambiente.md#ensaio-físico-pelo-dongle).
+Arrancar o servidor nas portas padrão com o ID do Thymio configurado. Apontar o ngrok com política de acesso a `127.0.0.1:8765` e abrir o painel em `127.0.0.1:8766`. [Guia de execução](ambiente.md#painel-do-servidor).
 
 | Ensaio | Resultado esperado |
 | --- | --- |
