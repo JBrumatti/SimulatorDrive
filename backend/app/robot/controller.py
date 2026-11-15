@@ -5,6 +5,7 @@ import logging
 from collections.abc import Callable
 from uuid import uuid4
 
+from ..config import MAX_WHEEL_TARGET
 from .thymio import ACK_TIMEOUT, ThymioLink, connect_tdm
 
 logger = logging.getLogger("uvicorn.error").getChild("thymio")
@@ -13,8 +14,10 @@ STOP_ATTEMPTS = 10
 
 
 def bench_targets(base: int, throttle: float, steering: float) -> tuple[int, int]:
-    delta = min(20, 60 - base) * steering
-    return round(throttle * (base + delta)), round(throttle * (base - delta))
+    delta = 20 * steering
+    scale = min(1, MAX_WHEEL_TARGET / (base + abs(delta)))
+    speed_factor = throttle * scale
+    return round(speed_factor * (base + delta)), round(speed_factor * (base - delta))
 
 
 class PhysicalController:

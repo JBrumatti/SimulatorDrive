@@ -9,6 +9,7 @@ Preparar o Thymio Wireless, o dongle, o FastAPI e o endereço HTTPS reservado à
 | Dois papéis na mesma sessão | Driver e Camera veem o emparelhamento. Um segundo Driver é rejeitado. Sessões diferentes ficam isoladas. |
 | Disponibilidade do Thymio | Sem ID configurado, o servidor recusa o arranque. Com ID e sem ligação ao robô, o Driver e o painel indicam indisponibilidade, mostram alvos desconhecidos e bloqueiam a marcha. |
 | Marcha por inclinação | Em ambas as orientações de paisagem, armar no neutro mantém `0 / 0`. Afastar e aproximar a borda superior geram alvos positivos e negativos. Durante a marcha, inclinar para um lado abranda a roda desse lado. Registar quando cada roda começa a rodar em cada sentido. |
+| Base configurada a 200 | Com as rodas levantadas, aumentar a inclinação até obter `200 / 200` em avanço e `-200 / -200` em marcha atrás. Testar a inclinação lateral em ambos os sentidos e confirmar que a magnitude de cada alvo nunca passa de 200. |
 | Neutro e inversão | Voltar ao neutro confirma `0 / 0` e mantém a autorização. Inclinar só para o lado continua a pedir zero. Ao inverter, os alvos passam por zero confirmado antes de mudar de sinal. |
 | STOP e comandos atrasados | Os alvos vão a zero e um comando de uma autorização anterior não volta a mover as rodas. |
 | Driver desligado, sensores indisponíveis ou ecrã rodado | Ambos os motores param. É necessário voltar ao neutro e rearmar. Ao mudar de orientação, é preciso calibrar de novo. |

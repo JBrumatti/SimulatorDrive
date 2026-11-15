@@ -120,7 +120,7 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 | Variável | Valor padrão | Quando usar |
 | --- | --- | --- |
 | `SMARTDRIVE_TDM_NODE_ID` | Vazio | Obrigatória. Usa o identificador do Thymio Wireless indicado pelo TDM. |
-| `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com a inclinação máxima. Aceita inteiros entre 40 e 55. |
+| `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com a inclinação máxima. Aceita inteiros entre 40 e 200. |
 | `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
 | `VITE_SMARTDRIVE_STUN_URL` | Vazio | URL STUN opcional para a compilação do frontend. |
 
