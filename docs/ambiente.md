@@ -93,7 +93,9 @@ mkdir -p certs
   2>&1 | tee -a certs/thymio-bancada.log
 ```
 
-Abre <http://127.0.0.1:8766> no computador. Mantém o ngrok apontado à porta da aplicação dos telemóveis, `8765` por defeito. As duas portas escutam em localhost. A página, os recursos e o WebSocket do painel são servidos pela porta 8766.
+Abre <http://127.0.0.1:8766> no computador. Mantém o ngrok apontado à porta da aplicação dos telemóveis, `8765` por defeito. A página, os recursos e o WebSocket do painel são servidos pela porta 8766. Por defeito, as duas portas escutam em localhost.
+
+Para aceder a partir de um único PC na mesma rede, acrescenta `--monitor-lan-host IP_DO_SERVIDOR --monitor-lan-client IP_DO_OUTRO_PC` ao comando do painel. Nesse PC, abre `http://IP_DO_SERVIDOR:8766/`. A ligação local continua disponível e a porta 8765 continua em localhost. O acesso pela rede é filtrado pelo IP de origem e usa HTTP. Usa esta opção numa rede de confiança.
 
 Ao ligar ou voltar a ligar, o painel recebe o estado atual das sessões, do Thymio e as últimas 30 linhas de `certs/thymio-bancada.log`. A seguir recebe apenas alterações, pelo WebSocket. **Pausar log** fixa o texto para leitura enquanto o restante painel continua a atualizar. **Retomar log** mostra as linhas mais recentes.
 
