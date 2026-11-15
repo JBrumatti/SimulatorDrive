@@ -1,6 +1,7 @@
 """Ligação ao programa de bancada do Thymio via TDM local."""
 
 import asyncio
+import logging
 from contextlib import contextmanager
 from pathlib import Path
 from secrets import randbelow
@@ -9,6 +10,9 @@ from xml.etree import ElementTree
 
 PROGRAM_PATH = Path(__file__).resolve().parents[3] / "robot" / "aseba" / "watchdog.aesl"
 ACK_TIMEOUT = 0.18
+PROBE_TIMEOUT = 0.15
+PROBE_ATTEMPTS = 3
+logger = logging.getLogger("uvicorn.error").getChild("thymio")
 
 
 def read_program(channel: tuple[int, int]) -> tuple[str, list[tuple[str, int]]]:
@@ -81,21 +85,46 @@ class ThymioLink:
             if not future.done():
                 future.set_result(tuple(data[3:]))
 
-    async def exchange(self, name: str, data: list[int], key: tuple[int, int, int]):
+    async def probe(self, seq: int):
+        # A consulta é idempotente. Uma resposta perdida com o robô
+        # desarmado não precisa de provocar o recarregamento do programa.
+        for attempt in range(1, PROBE_ATTEMPTS + 1):
+            try:
+                ack = await self.exchange("sd_probe", [seq], (4, seq, 0), timeout=PROBE_TIMEOUT)
+            except TimeoutError:
+                if attempt == PROBE_ATTEMPTS:
+                    raise
+            else:
+                logger.info("TDM confirmado: sd_probe seq=%d tentativa=%d/%d.",
+                            seq, attempt, PROBE_ATTEMPTS)
+                return ack
+
+    async def exchange(
+        self, name: str, data: list[int], key: tuple[int, int, int], timeout: float = ACK_TIMEOUT,
+    ):
         self.poll()
         reply = asyncio.get_running_loop().create_future()
         self.pending = key, reply
+        forwarded = False
+
         async def send_and_confirm():
+            nonlocal forwarded
             error = await self.node.send_events({name: [*self.channel, *data]})
             if error is not None:
                 raise RuntimeError(f"Evento {name} recusado pelo TDM: {error}")
+            forwarded = True
             while not reply.done():
                 self.poll()
                 await asyncio.sleep(0.005)
             return reply.result()
 
         try:
-            return await asyncio.wait_for(send_and_confirm(), timeout=ACK_TIMEOUT)
+            return await asyncio.wait_for(send_and_confirm(), timeout=timeout)
+        except asyncio.TimeoutError as error:
+            if not forwarded and reply.done():
+                return reply.result()
+            source = "O Thymio" if forwarded else "O TDM local"
+            raise TimeoutError(f"{source} não confirmou {name} dentro do prazo.") from error
         finally:
             self.pending = None
 

@@ -22,11 +22,13 @@ export interface SessionStatus {
 }
 
 export type StopReason = "operator" | "input-unavailable";
+export type InputLoss = "orientation-changed" | "reading-expired" | "page-hidden";
 
 export type ControlCommand =
-  | { type: "arm"; control: "tilt"; operatorToken?: string }
+  | { type: "arm"; control: "tilt" }
   | { type: "drive"; armId: string; seq: number; throttle: number; steering: number }
-  | { type: "stop"; reason: StopReason };
+  | { type: "stop"; reason: "operator" }
+  | { type: "stop"; reason: "input-unavailable"; inputCause: InputLoss };
 
 interface SessionError {
   type: "error";

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
 import { MotionStatus, type MotionStatusProps } from "../components/MotionStatus";
 import { VideoPanel } from "../components/VideoPanel";
@@ -17,7 +16,6 @@ const STOP_REASONS = new Map([
 ]);
 
 function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["robot"] }) {
-  const [operatorToken, setOperatorToken] = useState("");
   const physical = robot.mode === "thymio" ? robot : null;
   const stateLabel = {
     idle: robot.stopReason ? "Paragem confirmada" : "Desarmado",
@@ -33,14 +31,14 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
     armed: tilt.phase === "armed" ? "Marcha armada" : "Robô em uso",
     stopping: "A parar",
   }[physical.phase];
-  const canArm = !physical || (physical.phase === "idle" && operatorToken.length >= 16);
+  const canArm = !physical || physical.phase === "idle";
 
   let instructions = "Ativa a inclinação com o celular na horizontal.";
   if (tilt.input === "on") {
     if (!tilt.hasReading) {
       instructions = "Sem leitura válida de inclinação. Coloca o celular na horizontal com a rotação do ecrã desbloqueada.";
     } else if (!tilt.calibrated) {
-      instructions = "Segura o celular na posição neutra e calibra.";
+      instructions = "Segura o celular como o vais usar em linha reta e toca em Calibrar neutro.";
     } else if (tilt.phase === "idle" && !tilt.centered) {
       instructions = "Volta à posição neutra para armar.";
     } else if (tilt.phase === "armed") {
@@ -60,13 +58,6 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
       </dl>
       {robot.stopReason && <p>Última paragem · {STOP_REASONS.get(robot.stopReason) ?? robot.stopReason}</p>}
       {physical?.detail && <p role="status">{physical.detail}</p>}
-      {physical && (
-        <label>
-          Código do operador
-          <input type="password" value={operatorToken} onChange={(event) => setOperatorToken(event.target.value)}
-            autoComplete="off" spellCheck={false} />
-        </label>
-      )}
       <p role={tilt.error ? "alert" : undefined}>{tilt.error ?? instructions}</p>
       {tilt.input !== "on" ? (
         <button className="primary" type="button" onClick={tilt.activate} disabled={tilt.input === "requesting"}>
@@ -76,7 +67,7 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
         <div className="tilt-actions">
           <button className="secondary" type="button" onClick={tilt.calibrate}
             disabled={!tilt.hasReading || tilt.phase !== "idle"}>Calibrar neutro</button>
-          <button className="primary" type="button" onClick={() => { tilt.arm(physical ? operatorToken : undefined); }}
+          <button className="primary" type="button" onClick={tilt.arm}
             disabled={!canArm || !tilt.hasReading || !tilt.calibrated || !tilt.centered || tilt.phase !== "idle"}>
             Armar marcha
           </button>

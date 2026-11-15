@@ -24,32 +24,37 @@ sub disarm
   ticks = 0
 
 onevent sd_arm
-  if event.args[0] == channel_high and event.args[1] == channel_low and
-     epoch == 0 and event.args[2] > last_epoch then
-    epoch = event.args[2]
-    last_epoch = epoch
-    last_seq = -1
-    ticks = 30
-    emit sd_ack [channel_high, channel_low, 1, epoch, 0, epoch, motor.left.target, motor.right.target]
+  if event.args[0] == channel_high and event.args[1] == channel_low then
+    if epoch == 0 and event.args[2] > last_epoch then
+      epoch = event.args[2]
+      last_epoch = epoch
+      last_seq = -1
+      ticks = 30
+    end
+    if epoch != 0 and epoch == event.args[2] and last_seq == -1 then
+      emit sd_ack [channel_high, channel_low, 1, epoch, 0, epoch, motor.left.target, motor.right.target]
+    end
   end
 
 onevent sd_drive
   if event.args[0] == channel_high and event.args[1] == channel_low and
-     epoch != 0 and event.args[2] == epoch and event.args[3] > last_seq and
-     event.args[4] >= 20 and event.args[4] <= 60 and
-     event.args[5] >= 20 and event.args[5] <= 60 then
-    last_seq = event.args[3]
-    motor.left.target = event.args[4]
-    motor.right.target = event.args[5]
-    ticks = 30
-    emit sd_ack [channel_high, channel_low, 2, epoch, last_seq, epoch, motor.left.target, motor.right.target]
+     epoch != 0 and event.args[2] == epoch and event.args[3] >= 0 then
+    if event.args[3] > last_seq and event.args[4] >= 20 and event.args[4] <= 60 and
+       event.args[5] >= 20 and event.args[5] <= 60 then
+      last_seq = event.args[3]
+      motor.left.target = event.args[4]
+      motor.right.target = event.args[5]
+      ticks = 30
+    end
+    if event.args[3] == last_seq and
+       event.args[4] == motor.left.target and event.args[5] == motor.right.target then
+      emit sd_ack [channel_high, channel_low, 2, epoch, last_seq, epoch, motor.left.target, motor.right.target]
+    end
   end
 
 onevent sd_stop
-  if event.args[0] == channel_high and event.args[1] == channel_low then
-    if event.args[2] > last_epoch then
-      last_epoch = event.args[2]
-    end
+  if event.args[0] == channel_high and event.args[1] == channel_low and event.args[2] >= last_epoch then
+    last_epoch = event.args[2]
     callsub disarm
     emit sd_ack [channel_high, channel_low, 3, event.args[2], 0, 0, 0, 0]
   end

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ControlCommand, SessionStatus, StopReason } from "../services/protocol";
+import type { ControlCommand, InputLoss, SessionStatus, StopReason } from "../services/protocol";
 import { requestTiltAccess } from "../services/sensors";
 import {
   currentLandscape, DRIVE_INTERVAL_MS, MAX_READING_AGE_MS, tiltAxes, type TiltReading,
@@ -64,6 +64,7 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     }
     if (state.phase === "arming" && status.armId) {
       transition({ phase: "armed", armId: status.armId, seq: 0 });
+      tick();
     } else if (state.phase === "armed" && !status.armId) {
       transition({ phase: "idle" });
     } else if (state.phase === "stopping") {
@@ -79,7 +80,6 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     if (drive.current.phase === "arming") {
       transition({ phase: "idle" });
       const messages: Record<string, string> = {
-        "operator-unauthorized": "O código do operador é inválido.",
         "https-required": "Abre a app por HTTPS para armar o Thymio.",
       };
       setError(messages[code] ?? "O servidor recusou a autorização de marcha.");
@@ -91,23 +91,26 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     if (drive.current.phase === "stopping") transition({ phase: "idle" });
   }
 
-  function requestStop(reason: StopReason) {
+  function requestStop(inputCause?: InputLoss) {
     const state = drive.current;
     if (state.phase === "stopping") return;
-    transition({ phase: "stopping", reason, awaitingArm: state.phase === "arming" });
-    if (!send({ type: "stop", reason })) transition({ phase: "idle" });
+    const command: ControlCommand = inputCause
+      ? { type: "stop", reason: "input-unavailable", inputCause }
+      : { type: "stop", reason: "operator" };
+    transition({ phase: "stopping", reason: command.reason, awaitingArm: state.phase === "arming" });
+    if (!send(command)) transition({ phase: "idle" });
   }
 
-  function loseInput(clearCalibration = false) {
+  function loseInput(cause: InputLoss) {
     reading.current = null;
     setHasReading(false);
     setCentered(false);
-    if (clearCalibration) {
+    if (cause === "orientation-changed") {
       neutral.current = null;
       setCalibrated(false);
     }
     if (drive.current.phase === "armed" || drive.current.phase === "arming") {
-      requestStop("input-unavailable");
+      requestStop(cause);
     }
   }
 
@@ -121,14 +124,18 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     const sample = freshReading();
     const origin = neutral.current;
     if (!sample) {
-      if (reading.current) loseInput(origin !== null && origin.landscape !== currentLandscape());
+      if (reading.current || drive.current.phase === "armed") {
+        if (document.hidden) loseInput("page-hidden");
+        else if (origin && origin.landscape !== currentLandscape()) loseInput("orientation-changed");
+        else loseInput("reading-expired");
+      }
       return;
     }
     if (!origin) return;
 
     const axes = tiltAxes(sample, origin);
     if (!axes) {
-      loseInput(true);
+      loseInput("orientation-changed");
       return;
     }
     setCentered(axes.throttle === 0 && axes.steering === 0);
@@ -156,25 +163,26 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
 
     const onOrientationChange = () => {
       const previous = neutral.current ?? reading.current;
-      if (previous && previous.landscape !== currentLandscape()) loseInput(true);
+      if (previous && previous.landscape !== currentLandscape()) loseInput("orientation-changed");
     };
     window.screen.orientation?.addEventListener("change", onOrientationChange, { signal });
     window.addEventListener("orientationchange", onOrientationChange, { signal });
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) loseInput();
+      if (document.hidden) loseInput("page-hidden");
     }, { signal });
-    window.addEventListener("pagehide", () => loseInput(), { signal });
+    window.addEventListener("pagehide", () => loseInput("page-hidden"), { signal });
     window.addEventListener("deviceorientation", ({ beta, gamma }) => {
       if (document.hidden) return;
       onOrientationChange();
       const landscape = currentLandscape();
-      if (!landscape || beta === null || gamma === null || !Number.isFinite(beta) || !Number.isFinite(gamma)) {
-        loseInput(!landscape);
-        return;
-      }
-      if (reading.current && performance.now() - reading.current.at >= MAX_READING_AGE_MS) loseInput();
+      if (!landscape) return;
+      // One incomplete event does not invalidate the last valid sample.
+      // Its original timestamp still controls when the input expires.
+      if (beta === null || gamma === null || !Number.isFinite(beta) || !Number.isFinite(gamma)) return;
+      const now = performance.now();
+      if (reading.current && now - reading.current.at >= MAX_READING_AGE_MS) loseInput("reading-expired");
       if (!reading.current) setHasReading(true);
-      reading.current = { beta, gamma, landscape, at: performance.now() };
+      reading.current = { beta, gamma, landscape, at: now };
     }, { signal });
     const timer = window.setInterval(tick, DRIVE_INTERVAL_MS);
     signal.addEventListener("abort", () => window.clearInterval(timer), { once: true });
@@ -189,19 +197,19 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     setCentered(true);
   }
 
-  function arm(operatorToken?: string) {
+  function arm() {
     const sample = freshReading();
     if (!sample || !neutral.current || drive.current.phase !== "idle") return;
     setError(null);
     const axes = tiltAxes(sample, neutral.current);
-    if (axes?.throttle === 0 && axes.steering === 0 && send({ type: "arm", control: "tilt", operatorToken })) {
+    if (axes?.throttle === 0 && axes.steering === 0 && send({ type: "arm", control: "tilt" })) {
       transition({ phase: "arming" });
     }
   }
 
   return {
     phase, input, error, hasReading, calibrated, centered,
-    activate, calibrate, arm, stop: () => requestStop("operator"), reset, receiveStatus, rejectArm, rejectStop,
+    activate, calibrate, arm, stop: () => requestStop(), reset, receiveStatus, rejectArm, rejectStop,
   };
 }
 

@@ -5,9 +5,11 @@ import logging
 from collections.abc import Callable
 from uuid import uuid4
 
-from .thymio import ThymioLink, connect_tdm
+from .thymio import ACK_TIMEOUT, ThymioLink, connect_tdm
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error").getChild("thymio")
+COMMAND_ATTEMPTS = 3
+STOP_ATTEMPTS = 10
 
 
 def bench_targets(base: int, steering: float) -> tuple[int, int]:
@@ -17,6 +19,7 @@ def bench_targets(base: int, steering: float) -> tuple[int, int]:
 
 class PhysicalController:
     WATCHDOG_SECONDS = 0.3
+    DRIVE_INTERVAL_SECONDS = 0.10
 
     def __init__(
         self, node_id: str, base_speed: int, changed: Callable[[], None], connect=connect_tdm,
@@ -38,6 +41,7 @@ class PhysicalController:
         self._seq = 0
         self._wake = asyncio.Event()
         self._closing = False
+        self._stop_attempted = False
 
     def status(self) -> dict:
         left, right = self.targets if self.targets is not None else (None, None)
@@ -50,18 +54,22 @@ class PhysicalController:
         if self.phase != "idle":
             return False
         self.owner = session
+        self.arm_id = uuid4().hex
+        self._latest_seq = -1
+        self._deadline = asyncio.get_running_loop().time() + self.WATCHDOG_SECONDS
         self.phase = "arming"
+        self.detail = ""
         self.stop_reason = None
         self._wake.set()
         self.changed()
         return True
 
     def drive(self, session, arm_id: str, seq: int, steering: float) -> bool:
-        if self.phase != "armed" or self.owner is not session or self.arm_id != arm_id:
+        if self.phase not in ("arming", "armed") or self.owner is not session or self.arm_id != arm_id:
             return False
         now = asyncio.get_running_loop().time()
         if now >= self._deadline:
-            self.stop(session, "watchdog-timeout")
+            self._expire("driver")
             return False
         if seq <= self._latest_seq or (self._latest_seq == -1 and seq != 0):
             return False
@@ -71,8 +79,14 @@ class PhysicalController:
         self._wake.set()
         return True
 
+    def _expire(self, source: str):
+        logger.info("Watchdog: origem=%s fase=%s marcha=%d ultimo_driver_seq=%d proximo_tdm_seq=%d.",
+                    source, self.phase, self._epoch, self._latest_seq, self._seq)
+        self.stop(self.owner, "watchdog-timeout")
+
     def stop(self, session, reason: str) -> bool:
         if self.phase == "idle":
+            self._stop_attempted = False
             self.owner = session
             self.stop_reason = reason
             self.phase = "stopping"
@@ -88,6 +102,7 @@ class PhysicalController:
             return True
         self.arm_id = None
         self._latest = None
+        self._stop_attempted = False
         self.stop_reason = reason
         self.phase = "stopping"
         self._wake.set()
@@ -111,7 +126,7 @@ class PhysicalController:
                 with self.connect() as client:
                     link = await ThymioLink.open(client, self.node_id)
                     self._epoch = 0
-                    if await link.exchange("sd_probe", [0], (4, 0, 0)) != (0, 0, 0):
+                    if await link.probe(0) != (0, 0, 0):
                         raise RuntimeError("O programa local não confirmou alvos a zero.")
                     self.phase = "idle"
                     self.detail = ""
@@ -120,9 +135,10 @@ class PhysicalController:
                     try:
                         await self._serve(link)
                     finally:
-                        if self.owner is not None:
+                        if self.owner is not None and not self._stop_attempted:
+                            self.stop(self.owner, "thymio-link-lost")
                             try:
-                                await link.exchange("sd_stop", [self._epoch], (3, self._epoch, 0))
+                                await self._confirm(link, "sd_stop", [self._epoch], (3, self._epoch, 0))
                             except Exception:
                                 logger.debug("Paragem de encerramento sem confirmação.", exc_info=True)
             except Exception as error:
@@ -138,20 +154,66 @@ class PhysicalController:
                 if not self._closing:
                     await asyncio.sleep(1)
 
+    async def _confirm(self, link: ThymioLink, name: str, data: list[int], key: tuple[int, int, int]):
+        phase = self.phase
+        loop = asyncio.get_running_loop()
+        attempt_timeout = ACK_TIMEOUT / COMMAND_ATTEMPTS
+        max_attempts = STOP_ATTEMPTS if name == "sd_stop" else COMMAND_ATTEMPTS
+        deadline = loop.time() + attempt_timeout * max_attempts
+        if name == "sd_stop":
+            self._stop_attempted = True
+        # A retransmissão mantém a mesma sequência. O robô confirma um
+        # duplicado sem reaplicar os alvos nem renovar o watchdog.
+        last_error = None
+        attempts = 0
+        for attempt in range(1, max_attempts + 1):
+            now = loop.time()
+            if self.phase != phase:
+                return None
+            if phase in ("arming", "armed") and now >= self._deadline:
+                self._expire("driver")
+                return None
+            if phase == "armed" and link.expired_epoch == self._epoch:
+                self._expire("thymio")
+                return None
+            remaining = deadline - now
+            if phase in ("arming", "armed"):
+                remaining = min(remaining, self._deadline - now)
+            if remaining <= 0:
+                break
+            attempts = attempt
+            try:
+                ack = await link.exchange(name, data, key, timeout=min(attempt_timeout, remaining))
+            except TimeoutError as error:
+                last_error = error
+                continue
+            if name in ("sd_drive", "sd_stop") or attempt > 1:
+                logger.info("TDM confirmado: %s marcha=%d seq=%d tentativa=%d/%d.",
+                            name, key[1], key[2], attempt, max_attempts)
+            return ack
+
+        logger.warning("TDM sem confirmação: %s marcha=%d seq=%d após %d tentativa(s).",
+                       name, key[1], key[2], attempts)
+        if last_error is not None:
+            raise last_error
+        raise TimeoutError(f"O prazo para {name} expirou antes do envio.")
+
     async def _serve(self, link: ThymioLink):
         loop = asyncio.get_running_loop()
         next_probe = loop.time() + 0.1
+        next_drive_at = loop.time()
         probe_seq = 0
+        probe_misses = 0
         while True:
             self._wake.clear()
             link.poll()
-            if self.phase == "armed" and (
-                loop.time() >= self._deadline or link.expired_epoch == self._epoch
-            ):
-                self.stop(self.owner, "watchdog-timeout")
+            if self.phase in ("arming", "armed") and loop.time() >= self._deadline:
+                self._expire("driver")
+            elif self.phase == "armed" and link.expired_epoch == self._epoch:
+                self._expire("thymio")
 
             if self.phase == "stopping":
-                if await link.exchange("sd_stop", [self._epoch], (3, self._epoch, 0)) != (0, 0, 0):
+                if await self._confirm(link, "sd_stop", [self._epoch], (3, self._epoch, 0)) != (0, 0, 0):
                     raise RuntimeError("O Thymio não confirmou a paragem.")
                 self._clear_motion()
                 self.targets = (0, 0)
@@ -160,37 +222,71 @@ class PhysicalController:
                 self.changed()
             elif self._closing:
                 return
-            elif self.phase == "arming":
+            elif self.phase == "arming" and self._latest is not None:
+                # Start the radio lease only after the first valid Driver input.
                 self._epoch += 1
                 self._seq = 0
                 if self._epoch > 32767:
                     raise RuntimeError("É necessário reiniciar o canal TDM antes de armar.")
-                ack = await link.exchange("sd_arm", [self._epoch], (1, self._epoch, 0))
+                ack = await self._confirm(link, "sd_arm", [self._epoch], (1, self._epoch, 0))
+                if self.phase != "arming":
+                    continue
                 if ack != (self._epoch, 0, 0):
                     raise RuntimeError("O Thymio não confirmou a autorização com as rodas a zero.")
-                if self.phase == "arming":
-                    self.arm_id = uuid4().hex
-                    self._latest_seq = -1
-                    self._deadline = loop.time() + self.WATCHDOG_SECONDS
-                    self.phase = "armed"
-                    self.changed()
-            elif self.phase == "armed" and self._latest is not None:
+                if loop.time() >= self._deadline:
+                    self._expire("driver")
+                    continue
+                next_drive_at = loop.time()
+                self.phase = "armed"
+                self.changed()
+            elif self.phase == "armed" and self._latest is not None and loop.time() >= next_drive_at:
+                # The phone can update faster than the radio. Send only its
+                # latest targets and leave time for the matching confirmation.
                 targets, self._latest = self._latest, None
+                next_drive_at = loop.time() + self.DRIVE_INTERVAL_SECONDS
                 if self._seq > 32767:
                     self.stop(self.owner, "sequence-limit")
                     continue
                 seq = self._seq
                 self._seq += 1
-                ack = await link.exchange("sd_drive", [self._epoch, seq, *targets], (2, self._epoch, seq))
+                try:
+                    ack = await self._confirm(link, "sd_drive", [self._epoch, seq, *targets], (2, self._epoch, seq))
+                except TimeoutError as error:
+                    if self.phase == "armed":
+                        self.detail = str(error)
+                        self.stop(self.owner, "thymio-link-lost")
+                    continue
+                if self.phase != "armed":
+                    continue
                 if ack != (self._epoch, *targets):
                     raise RuntimeError("Os alvos confirmados pelo Thymio não correspondem ao comando.")
-                if self.phase == "armed" and self.targets != targets:
+                if self.targets != targets:
                     self.targets = targets
                     self.changed()
-            elif self.phase == "idle" and loop.time() >= next_probe:
+            elif self.phase in ("idle", "unavailable") and loop.time() >= next_probe:
                 probe_seq = (probe_seq + 1) % 32768
-                if await link.exchange("sd_probe", [probe_seq], (4, probe_seq, 0)) != (0, 0, 0):
-                    raise RuntimeError("O Thymio reportou movimento sem autorização.")
+                try:
+                    targets = await link.probe(probe_seq)
+                except TimeoutError as error:
+                    probe_misses += 1
+                    if probe_misses >= 2 or self.phase == "stopping":
+                        raise
+                    if self.phase == "arming":
+                        self._clear_motion()
+                    self.phase = "unavailable"
+                    self.detail = str(error)
+                    self.targets = None
+                    self.changed()
+                    logger.warning("Consulta TDM sem resposta. Nova consulta antes de religar: %s", error)
+                else:
+                    if targets != (0, 0, 0):
+                        raise RuntimeError("O Thymio reportou movimento sem autorização.")
+                    probe_misses = 0
+                    if self.phase == "unavailable":
+                        self.phase = "idle"
+                        self.detail = ""
+                        self.targets = (0, 0)
+                        self.changed()
                 next_probe = loop.time() + 0.25
             else:
                 try:
