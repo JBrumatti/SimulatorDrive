@@ -17,7 +17,7 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 
 | Tipo | Sentido | Campos e efeito |
 | --- | --- | --- |
-| `arm` | Driver → servidor | `control: "tilt"` pede marcha por inclinação. Requer HTTPS e que o Thymio esteja disponível e desarmado. O pedido aceite devolve um novo `armId` no `status`, com `robot.phase: "arming"`. |
+| `arm` | Driver → servidor | `control: "tilt"` pede autorização de marcha com direção por inclinação e velocidade pelos pedais. Requer HTTPS e que o Thymio esteja disponível e desarmado. O pedido aceite devolve um novo `armId` no `status`, com `robot.phase: "arming"`. |
 | `drive` | Driver → servidor | `armId`, `seq`, `throttle` e `steering`. Eixos em `[-1, 1]`. `seq` é inteiro crescente a partir de zero por autorização. Durante `arming`, ambos os eixos têm de ser zero. |
 | `stop` | Driver → servidor | `reason` vale `operator` ou `input-unavailable`. O Driver inclui `inputCause` para diagnosticar perda de inclinação. Invalida a autorização e pede alvos a zero. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
@@ -37,7 +37,7 @@ Exemplo de comando:
 
 O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 25 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O Driver aguarda `robot.phase: "armed"` antes de enviar eixos diferentes de zero. Essa fase confirma que o Thymio aceitou armar com ambos os alvos a zero.
 
-`throttle > 0` corresponde a avanço e `throttle < 0` a marcha atrás. `steering > 0` reduz a magnitude da roda direita em relação à esquerda. Com `delta = 20 × steering`, os valores iniciais são `base + delta` para a roda esquerda e `base - delta` para a direita. Se o maior exceder 200, o backend reduz os dois na mesma proporção até o maior ficar a 200. Depois multiplica ambos por `throttle` e arredonda para inteiros. `throttle: 0` pede `0 / 0` mantendo a autorização. Se a inclinação inverter o sentido sem que o Thymio tenha confirmado alvos a zero, o servidor envia `0 / 0` e aguarda a confirmação antes de considerar o comando mais recente. [Ensaio pelo dongle](ambiente.md#ensaio-físico-pelo-dongle).
+`throttle > 0` corresponde a avanço e `throttle < 0` a marcha atrás. Os pedais aumentam a magnitude linearmente até 1 em 3 segundos e, ao largar, reduzem-na à mesma taxa até zero. A inclinação lateral fornece `steering`; a longitudinal não altera a marcha. `steering > 0` reduz a magnitude da roda direita em relação à esquerda. Com `delta = 20 × steering`, os valores iniciais são `base + delta` para a roda esquerda e `base - delta` para a direita. Se o maior exceder 200, o backend reduz os dois na mesma proporção até o maior ficar a 200. Depois multiplica ambos por `throttle` e arredonda para inteiros. `throttle: 0` pede `0 / 0` mantendo a autorização. Ao inverter o sentido, o controlador confirma alvos a zero antes de aplicar o sentido oposto. **STOP** e perda de entrada acionam paragem sem esperar pela rampa. [Ensaio pelo dongle](ambiente.md#ensaio-físico-pelo-dongle).
 
 ## Sinalização WebRTC
 

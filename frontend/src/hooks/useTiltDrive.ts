@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ControlCommand, InputLoss, SessionStatus, StopReason } from "../services/protocol";
 import { requestTiltAccess } from "../services/sensors";
+import { Pedals, type PedalDirection } from "../services/pedals";
 import {
   currentLandscape, DRIVE_INTERVAL_MS, MAX_READING_AGE_MS, tiltAxes, type TiltReading,
 } from "../services/tilt";
@@ -21,6 +22,8 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
   const drive = useRef<DriveState>({ phase: "idle" });
   const capture = useRef<AbortController | null>(null);
   const reading = useRef<TiltReading | null>(null);
+  const pedals = useRef(new Pedals());
+  const zeroConfirmed = useRef(false);
   const [phase, setPhase] = useState<DriveState["phase"]>("idle");
   const [input, setInput] = useState<"off" | "requesting" | "on">("off");
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +33,7 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
   useEffect(() => () => capture.current?.abort(), []);
 
   function transition(next: DriveState) {
+    if (next.phase === "idle" || next.phase === "stopping") pedals.current.clear();
     drive.current = next;
     setPhase(next.phase);
   }
@@ -48,6 +52,7 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
   function receiveStatus(status: SessionStatus) {
     const state = drive.current;
     const { phase } = status.robot;
+    zeroConfirmed.current = phase === "armed" && status.robot.left === 0 && status.robot.right === 0;
     if (phase === "unconfirmed" || phase === "unavailable") {
       if (state.phase !== "idle") transition({ phase: "idle" });
       return;
@@ -125,11 +130,14 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
       return;
     }
     const axes = tiltAxes(sample);
-    const centered = axes.throttle === 0 && axes.steering === 0;
+    const centered = axes.steering === 0 && !pedals.current.pressed;
     setCentered(centered);
     const state = drive.current;
+    const throttle = state.phase === "armed"
+      ? pedals.current.update(performance.now(), zeroConfirmed.current)
+      : 0;
     if ((state.phase === "armed" || (state.phase === "arming" && centered)) && state.armId
-      && send({ type: "drive", armId: state.armId, seq: state.seq, ...axes })) {
+      && send({ type: "drive", armId: state.armId, seq: state.seq, throttle, steering: state.phase === "arming" ? 0 : axes.steering })) {
       state.seq += 1;
     }
   }
@@ -183,14 +191,24 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     if (!sample || drive.current.phase !== "idle") return;
     setError(null);
     const axes = tiltAxes(sample);
-    if (axes.throttle === 0 && axes.steering === 0 && send({ type: "arm", control: "tilt" })) {
+    if (axes.steering === 0 && !pedals.current.pressed && send({ type: "arm", control: "tilt" })) {
       transition({ phase: "arming", armId: null, seq: 0 });
     }
   }
 
+  function pressPedal(pointerId: number, direction: PedalDirection) {
+    pedals.current.press(pointerId, direction, performance.now(), drive.current.phase === "armed", zeroConfirmed.current);
+    tick();
+  }
+
+  function releasePedal(pointerId: number) {
+    pedals.current.release(pointerId, performance.now(), zeroConfirmed.current);
+    tick();
+  }
+
   return {
     phase, input, error, hasReading, centered,
-    activate, arm, stop: () => requestStop(), reset, receiveStatus, rejectArm, rejectStop,
+    activate, arm, stop: () => requestStop(), reset, receiveStatus, rejectArm, rejectStop, pressPedal, releasePedal,
   };
 }
 

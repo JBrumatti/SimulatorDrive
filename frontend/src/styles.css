@@ -203,6 +203,19 @@ dd { font-size: 0.88rem; font-weight: 700; overflow-wrap: anywhere; }
 .tilt-setup button, .camera-controls button { flex: none; }
 .tilt-state { font-size: 0.88rem; font-weight: 700; }
 .tilt-setup :is(.hint, .error) { margin-top: 0.23rem; }
+.pedals { display: flex; gap: 0.55rem; margin-top: 0.75rem; }
+.pedal {
+  flex: 1;
+  min-height: 4rem;
+  color: var(--ink);
+  border-color: var(--ink);
+  background: var(--paper);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pedal:active { color: var(--paper); background: var(--ink); }
+.pedal[aria-disabled="true"] { opacity: 0.5; }
 .tilt-details { display: grid; gap: 0.35rem; margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px solid var(--line); }
 .tilt-details p { font-size: 0.82rem; color: var(--muted); }
 .wheel-targets { display: flex; gap: 1.2rem; }
@@ -280,6 +293,7 @@ body:has(.is-fullscreen) { overflow: hidden; }
 .is-fullscreen .primary { color: var(--ink); background: var(--paper); }
 .is-fullscreen .primary:hover:enabled { background: #e6e6e6; }
 .is-fullscreen .tilt-details { display: none; }
+.is-fullscreen .pedal { border-color: var(--paper); }
 .is-fullscreen .stop-bar { position: static; flex: none; padding: 0; border: 0; background: transparent; pointer-events: auto; }
 .is-fullscreen .stop-button { width: auto; min-width: 6rem; min-height: 3.5rem; }
 

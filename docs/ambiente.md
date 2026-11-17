@@ -109,16 +109,16 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 ## Ensaio físico pelo dongle
 
 1. Levanta as rodas antes de armar. Abre a aplicação por HTTPS, com acesso reservado à equipa, e entra como **Driver**. Confirma **Thymio Wireless**, o estado **Desarmado** e os dois alvos a zero.
-2. Desbloqueia a rotação e segura o telemóvel de pé em paisagem, com o lado comprido na horizontal e o ecrã virado para ti. Toca em **Ativar inclinação** e **Armar marcha**. Mantém essa posição até aparecer **Marcha armada** e confirma `0 / 0`.
-3. Afasta a borda superior do ecrã para avançar e aproxima-a para recuar. Inclina mais para aumentar a velocidade e baixa a borda de um lado para virar enquanto o robô se move. Volta ao neutro para parar as rodas mantendo a marcha armada. Confirma os gestos nas duas orientações de paisagem.
-4. Carrega em **STOP** nos dois sentidos de marcha e confirma as rodas paradas e `0 / 0`. Repete os ensaios de perda de ligação e de entrada com as rodas levantadas. [Ensaios de bancada](validacao.md#funcionalidades-atuais).
+2. Desbloqueia a rotação e segura o telemóvel em paisagem, com o lado comprido nivelado e os pedais livres. Toca em **Ativar inclinação** e **Armar marcha**. Mantém a direção nivelada até aparecer **Marcha armada** e confirma `0 / 0`.
+3. Mantém **Avançar** premido e confirma que os alvos aumentam durante 3 segundos até ao limite configurado. Larga e confirma a redução gradual até `0 / 0`. Repete com **Recuar**, verifica a retoma e a mudança de sentido e baixa um lado do telemóvel para virar. Confirma os gestos nas duas orientações de paisagem.
+4. Carrega em **STOP** nos dois sentidos e durante a desaceleração e confirma as rodas paradas e `0 / 0`. Repete os ensaios de perda de ligação e de entrada com as rodas levantadas. [Ensaios de bancada](validacao.md#funcionalidades-atuais).
 
 ## Configuração
 
 | Variável | Valor padrão | Quando usar |
 | --- | --- | --- |
 | `SMARTDRIVE_TDM_NODE_ID` | Vazio | Obrigatória. Usa o identificador do Thymio Wireless indicado pelo TDM. |
-| `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com a inclinação máxima. Aceita inteiros entre 40 e 200. |
+| `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude máxima do alvo de cada roda em linha reta com o pedal premido. Aceita inteiros entre 40 e 200. |
 | `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
 | `VITE_SMARTDRIVE_STUN_URL` | Vazio | URL STUN opcional para a compilação do frontend. |
 

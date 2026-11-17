@@ -1,10 +1,12 @@
 import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
+import type { PointerEvent } from "react";
 import { FullscreenView } from "../components/FullscreenView";
 import { MotionStatus, type MotionStatusProps } from "../components/MotionStatus";
 import { VideoPanel } from "../components/VideoPanel";
 import type { TiltDrive } from "../hooks/useTiltDrive";
 import type { ReportPlayback, SessionStatus } from "../services/protocol";
 import type { ReceivedVideo, VideoFailure } from "../services/webrtc";
+import type { PedalDirection } from "../services/pedals";
 
 const STOP_REASONS = new Map([
   ["operator", "STOP acionado pelo Driver"],
@@ -38,18 +40,28 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
     if (!tilt.hasReading) {
       instructions = "Sem leituras de inclinação. Desbloqueia a rotação e roda o telemóvel para paisagem.";
     } else if (tilt.phase === "idle" && !tilt.centered) {
-      instructions = "Para armar, segura o telemóvel de pé em paisagem, com o ecrã virado para ti, como para tirar uma foto.";
+      instructions = "Para armar, mantém o telemóvel nivelado e os pedais livres.";
     } else if (tilt.phase === "arming") {
       instructions = "Mantém o telemóvel no neutro até a marcha ficar armada.";
     } else if (tilt.phase === "armed") {
-      instructions = "Afasta a borda superior para avançar, aproxima-a para recuar e baixa um lado para virar.";
+      instructions = "Mantém um pedal premido para acelerar e baixa um lado do telemóvel para virar.";
     } else {
       instructions = "Mantém o telemóvel de pé em paisagem, com o ecrã virado para ti.";
     }
   }
 
+  function pressPedal(event: PointerEvent<HTMLButtonElement>, direction: PedalDirection) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    tilt.pressPedal(event.pointerId, direction);
+  }
+
+  function releasePedal(event: PointerEvent<HTMLButtonElement>) {
+    tilt.releasePedal(event.pointerId);
+  }
+
   return (
-    <section className="tilt-panel" aria-label="Controlo por inclinação">
+    <section className="tilt-panel" aria-label="Controlos de condução">
       <div className="tilt-setup">
         <div>
           <p className="tilt-state" role="status">{robotLabel}</p>
@@ -69,6 +81,18 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
             </button>
           </div>
         )}
+      </div>
+      <div className="pedals" aria-label="Pedais de velocidade">
+        <button type="button" className="pedal" aria-disabled={tilt.phase !== "armed"}
+          onPointerDown={(event) => pressPedal(event, -1)}
+          onPointerUp={releasePedal} onPointerCancel={releasePedal} onLostPointerCapture={releasePedal}>
+          Recuar
+        </button>
+        <button type="button" className="pedal" aria-disabled={tilt.phase !== "armed"}
+          onPointerDown={(event) => pressPedal(event, 1)}
+          onPointerUp={releasePedal} onPointerCancel={releasePedal} onLostPointerCapture={releasePedal}>
+          Avançar
+        </button>
       </div>
       <div className="tilt-details">
         <dl className="wheel-targets">
