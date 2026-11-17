@@ -10,7 +10,7 @@ Emparelhar os papéis Driver e Camera pelo WebSocket e apresentar o estado da se
 
 ## 2. Controlo por inclinação e STOP
 
-Usar a leitura dos sensores em paisagem, a calibração da posição neutra, a zona morta e a normalização. Comandar o avanço, a marcha atrás e a direção do Thymio pelo mesmo protocolo.
+Usar a leitura dos sensores em paisagem, a posição neutra fixa com o telemóvel de pé em paisagem e o ecrã virado para quem conduz, a zona morta e a normalização. Comandar o avanço, a marcha atrás e a direção do Thymio pelo mesmo protocolo.
 
 **Concluído quando** a inclinação muda o sentido e os alvos das rodas, o neutro mantém as rodas paradas e STOP ou perda do Driver põem ambas as rodas a zero e exigem nova autorização.
 

@@ -211,9 +211,6 @@ export function App() {
 
   return (
     <div className={showStop ? "app has-stop" : "app"}>
-      <header className="app-header">
-        <span className="brand">Thymio <strong>SmartDrive</strong></span>
-      </header>
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
           ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure} />

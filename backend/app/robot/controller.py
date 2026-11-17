@@ -9,8 +9,9 @@ from ..config import MAX_WHEEL_TARGET
 from .thymio import ACK_TIMEOUT, ThymioLink, connect_tdm
 
 logger = logging.getLogger("uvicorn.error").getChild("thymio")
-COMMAND_ATTEMPTS = 3
+COMMAND_ATTEMPTS = 6
 STOP_ATTEMPTS = 10
+STOP_ATTEMPT_TIMEOUT = 0.06
 
 
 def bench_targets(base: int, throttle: float, steering: float) -> tuple[int, int]:
@@ -162,11 +163,15 @@ class PhysicalController:
     async def _confirm(self, link: ThymioLink, name: str, data: list[int], key: tuple[int, int, int]):
         phase = self.phase
         loop = asyncio.get_running_loop()
-        attempt_timeout = ACK_TIMEOUT / COMMAND_ATTEMPTS
-        max_attempts = STOP_ATTEMPTS if name == "sd_stop" else COMMAND_ATTEMPTS
-        deadline = loop.time() + attempt_timeout * max_attempts
         if name == "sd_stop":
             self._stop_attempted = True
+            max_attempts = STOP_ATTEMPTS
+            attempt_timeout = STOP_ATTEMPT_TIMEOUT
+            deadline = loop.time() + STOP_ATTEMPT_TIMEOUT * STOP_ATTEMPTS
+        else:
+            max_attempts = COMMAND_ATTEMPTS
+            attempt_timeout = ACK_TIMEOUT / COMMAND_ATTEMPTS
+            deadline = loop.time() + ACK_TIMEOUT
         # A retransmissão mantém a mesma sequência. O robô confirma um
         # duplicado sem reaplicar os alvos nem renovar o watchdog.
         last_error = None

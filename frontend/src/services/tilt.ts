@@ -33,10 +33,6 @@ function normalize(angle: number): number {
   return Math.sign(angle) * Math.min(1, (magnitude - 5) / 20);
 }
 
-function shortestDifference(angle: number, neutral: number): number {
-  return ((angle - neutral + 540) % 360) - 180;
-}
-
 function landscapePitch({ beta, gamma }: TiltReading): number {
   // Beyond upright, the browser folds gamma and changes beta by half a turn.
   return Math.abs(beta) > 90 ? gamma + 180 : gamma;
@@ -46,13 +42,13 @@ function landscapeRoll({ beta }: TiltReading): number {
   return Math.abs(beta) > 90 ? Math.sign(beta) * (180 - Math.abs(beta)) : beta;
 }
 
-export function tiltAxes(reading: TiltReading, neutral: TiltReading) {
-  if (reading.landscape !== neutral.landscape) return null;
-  const sign = neutral.landscape === 90 ? 1 : -1;
-  const pitch = shortestDifference(landscapePitch(reading), landscapePitch(neutral));
-  const roll = shortestDifference(landscapeRoll(reading), landscapeRoll(neutral));
+export function tiltAxes(reading: TiltReading) {
+  const sign = reading.landscape === 90 ? 1 : -1;
+  // An upright phone facing the driver has a signed pitch of -90°.
+  const pitchFromNeutral = ((sign * landscapePitch(reading) + 90 + 540) % 360) - 180;
+  const roll = landscapeRoll(reading);
   return {
-    throttle: normalize(sign * pitch),
+    throttle: normalize(pitchFromNeutral),
     steering: normalize(sign * roll),
   };
 }

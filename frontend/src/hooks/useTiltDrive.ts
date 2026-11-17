@@ -21,12 +21,10 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
   const drive = useRef<DriveState>({ phase: "idle" });
   const capture = useRef<AbortController | null>(null);
   const reading = useRef<TiltReading | null>(null);
-  const neutral = useRef<TiltReading | null>(null);
   const [phase, setPhase] = useState<DriveState["phase"]>("idle");
   const [input, setInput] = useState<"off" | "requesting" | "on">("off");
   const [error, setError] = useState<string | null>(null);
   const [hasReading, setHasReading] = useState(false);
-  const [calibrated, setCalibrated] = useState(false);
   const [centered, setCentered] = useState(false);
 
   useEffect(() => () => capture.current?.abort(), []);
@@ -40,10 +38,8 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     capture.current?.abort();
     capture.current = null;
     reading.current = null;
-    neutral.current = null;
     transition({ phase: "idle" });
     setHasReading(false);
-    setCalibrated(false);
     setCentered(false);
     setInput("off");
     setError(null);
@@ -106,10 +102,6 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     reading.current = null;
     setHasReading(false);
     setCentered(false);
-    if (cause === "orientation-changed") {
-      neutral.current = null;
-      setCalibrated(false);
-    }
     if (drive.current.phase === "armed" || drive.current.phase === "arming") {
       requestStop(cause);
     }
@@ -123,22 +115,16 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
 
   function tick() {
     const sample = freshReading();
-    const origin = neutral.current;
+    const previous = reading.current;
     if (!sample) {
-      if (reading.current || drive.current.phase === "armed" || drive.current.phase === "arming") {
+      if (previous || drive.current.phase === "armed" || drive.current.phase === "arming") {
         if (document.hidden) loseInput("page-hidden");
-        else if (origin && origin.landscape !== currentLandscape()) loseInput("orientation-changed");
+        else if (previous && previous.landscape !== currentLandscape()) loseInput("orientation-changed");
         else loseInput("reading-expired");
       }
       return;
     }
-    if (!origin) return;
-
-    const axes = tiltAxes(sample, origin);
-    if (!axes) {
-      loseInput("orientation-changed");
-      return;
-    }
+    const axes = tiltAxes(sample);
     const centered = axes.throttle === 0 && axes.steering === 0;
     setCentered(centered);
     const state = drive.current;
@@ -165,7 +151,7 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     }
 
     const onOrientationChange = () => {
-      const previous = neutral.current ?? reading.current;
+      const previous = reading.current;
       if (previous && previous.landscape !== currentLandscape()) loseInput("orientation-changed");
     };
     window.screen.orientation?.addEventListener("change", onOrientationChange, { signal });
@@ -192,27 +178,19 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     setInput("on");
   }
 
-  function calibrate() {
-    const sample = freshReading();
-    if (!sample || drive.current.phase !== "idle") return;
-    neutral.current = sample;
-    setCalibrated(true);
-    setCentered(true);
-  }
-
   function arm() {
     const sample = freshReading();
-    if (!sample || !neutral.current || drive.current.phase !== "idle") return;
+    if (!sample || drive.current.phase !== "idle") return;
     setError(null);
-    const axes = tiltAxes(sample, neutral.current);
-    if (axes?.throttle === 0 && axes.steering === 0 && send({ type: "arm", control: "tilt" })) {
+    const axes = tiltAxes(sample);
+    if (axes.throttle === 0 && axes.steering === 0 && send({ type: "arm", control: "tilt" })) {
       transition({ phase: "arming", armId: null, seq: 0 });
     }
   }
 
   return {
-    phase, input, error, hasReading, calibrated, centered,
-    activate, calibrate, arm, stop: () => requestStop(), reset, receiveStatus, rejectArm, rejectStop,
+    phase, input, error, hasReading, centered,
+    activate, arm, stop: () => requestStop(), reset, receiveStatus, rejectArm, rejectStop,
   };
 }
 

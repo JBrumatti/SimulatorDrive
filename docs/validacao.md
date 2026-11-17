@@ -12,7 +12,7 @@ Preparar o Thymio Wireless, o dongle, o FastAPI e o endereço HTTPS reservado à
 | Base configurada a 200 | Com as rodas levantadas, aumentar a inclinação até obter `200 / 200` em avanço e `-200 / -200` em marcha atrás. Testar a inclinação lateral em ambos os sentidos e confirmar que a magnitude de cada alvo nunca passa de 200. |
 | Neutro e inversão | Voltar ao neutro confirma `0 / 0` e mantém a autorização. Inclinar só para o lado continua a pedir zero. Ao inverter, os alvos passam por zero confirmado antes de mudar de sinal. |
 | STOP e comandos atrasados | Os alvos vão a zero e um comando de uma autorização anterior não volta a mover as rodas. |
-| Driver desligado, sensores indisponíveis ou ecrã rodado | Ambos os motores param. É necessário voltar ao neutro e rearmar. Ao mudar de orientação, é preciso calibrar de novo. |
+| Driver desligado, sensores indisponíveis ou ecrã rodado | Ambos os motores param. É necessário voltar ao neutro e rearmar. O neutro corresponde ao telemóvel de pé em paisagem, com o ecrã virado para quem conduz. |
 | Vídeo interrompido ou congelado | O Driver assinala a perda de imagem. |
 | Ecrã inteiro | A Camera mantém a pré-visualização. No Driver em paisagem, vídeo, STOP e saída ficam acessíveis. |
 | Falha do backend ou do dongle | O temporizador local do Thymio para os motores. Fazer primeiro com rodas levantadas. |
@@ -53,4 +53,4 @@ Registar a mediana e o percentil 95 com pelo menos 20 amostras por condição, j
 
 ## Demonstração
 
-Com a câmara montada, verificar a estabilidade do suporte e a bateria. Abrir o mesmo URL nos dois telemóveis, ligar Camera e Driver à sessão, confirmar o vídeo, calibrar e armar. Depois de validar os ensaios de bancada, percorrer a pista a baixa velocidade, parar pelo botão e repetir um ensaio de perda de ligação. Incluir o alerta STOP quando a deteção estiver implementada.
+Com a câmara montada, verificar a estabilidade do suporte e a bateria. Abrir o mesmo URL nos dois telemóveis, ligar Camera e Driver à sessão, confirmar o vídeo e armar com o telemóvel de pé em paisagem, com o ecrã virado para ti. Depois de validar os ensaios de bancada, percorrer a pista a baixa velocidade, parar pelo botão e repetir um ensaio de perda de ligação. Incluir o alerta STOP quando a deteção estiver implementada.

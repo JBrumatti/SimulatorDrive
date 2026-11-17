@@ -41,12 +41,11 @@ Liga o dongle USB emparelhado, abre o Thymio Suite e liberta o nó caso esteja o
 .venv/bin/python -m tdmclient list --tdmaddr=127.0.0.1
 ```
 
-Em PowerShell, usa `.\.venv\Scripts\python.exe -m tdmclient list --tdmaddr=127.0.0.1`. Define `SMARTDRIVE_TDM_NODE_ID` com o identificador encontrado e arranca o backend a partir da raiz. Se a tua configuração ainda define `SMARTDRIVE_ROBOT_MODE`, retira essa variável do terminal e do `.env`. Mantém um único processo do backend e o TDM em localhost.
+Em PowerShell, usa `.\.venv\Scripts\python.exe -m tdmclient list --tdmaddr=127.0.0.1`. Se ainda não tens um ficheiro `.env` na raiz, copia `.env.example` para `.env`. Define `SMARTDRIVE_TDM_NODE_ID` com o identificador encontrado e arranca o backend a partir da raiz. Se a tua configuração ainda define `SMARTDRIVE_ROBOT_MODE`, retira essa variável do terminal e do `.env`. Mantém um único processo do backend e o TDM em localhost.
 
 **Linux e macOS**
 
 ```bash
-export SMARTDRIVE_TDM_NODE_ID='ID_DO_NO'
 .venv/bin/python -m uvicorn app.main:app --app-dir backend \
   --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
 ```
@@ -54,7 +53,6 @@ export SMARTDRIVE_TDM_NODE_ID='ID_DO_NO'
 **Windows PowerShell**
 
 ```powershell
-$env:SMARTDRIVE_TDM_NODE_ID = 'ID_DO_NO'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
 ```
 
@@ -85,7 +83,7 @@ Entra como **Driver**, abre **Diagnóstico do giroscópio** e toca em **Ativar g
 
 ## Painel do servidor
 
-Corre `npm run build` em `frontend/` para compilar a aplicação dos telemóveis e o módulo de vídeo do painel. Com `SMARTDRIVE_TDM_NODE_ID` definido no terminal, usa o comando abaixo a partir da raiz do projeto para arrancar as duas aplicações no mesmo processo. Se outro servidor já estiver a usar a porta 8765, encerra esse processo antes de arrancar. A opção `--app-port` permite escolher outra porta para a aplicação e `--monitor-port` escolhe a do painel.
+Corre `npm run build` em `frontend/` para compilar a aplicação dos telemóveis e o módulo de vídeo do painel. Com `SMARTDRIVE_TDM_NODE_ID` definido no `.env`, usa o comando abaixo a partir da raiz do projeto para arrancar as duas aplicações no mesmo processo. Se outro servidor já estiver a usar a porta 8765, encerra esse processo antes de arrancar. A opção `--app-port` permite escolher outra porta para a aplicação e `--monitor-port` escolhe a do painel.
 
 ```bash
 mkdir -p certs
@@ -111,7 +109,7 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 ## Ensaio físico pelo dongle
 
 1. Levanta as rodas antes de armar. Abre a aplicação por HTTPS, com acesso reservado à equipa, e entra como **Driver**. Confirma **Thymio Wireless**, o estado **Desarmado** e os dois alvos a zero.
-2. Desbloqueia a rotação e segura o telemóvel em paisagem numa posição confortável. Toca em **Ativar inclinação**, **Calibrar neutro** e **Armar marcha**. Mantém essa posição até aparecer **Marcha armada** e confirma `0 / 0`.
+2. Desbloqueia a rotação e segura o telemóvel de pé em paisagem, com o lado comprido na horizontal e o ecrã virado para ti. Toca em **Ativar inclinação** e **Armar marcha**. Mantém essa posição até aparecer **Marcha armada** e confirma `0 / 0`.
 3. Afasta a borda superior do ecrã para avançar e aproxima-a para recuar. Inclina mais para aumentar a velocidade e baixa a borda de um lado para virar enquanto o robô se move. Volta ao neutro para parar as rodas mantendo a marcha armada. Confirma os gestos nas duas orientações de paisagem.
 4. Carrega em **STOP** nos dois sentidos de marcha e confirma as rodas paradas e `0 / 0`. Repete os ensaios de perda de ligação e de entrada com as rodas levantadas. [Ensaios de bancada](validacao.md#funcionalidades-atuais).
 
@@ -124,4 +122,4 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 | `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
 | `VITE_SMARTDRIVE_STUN_URL` | Vazio | URL STUN opcional para a compilação do frontend. |
 
-Os comandos passam as variáveis ao processo. Um ficheiro `.env` precisa de ser carregado pelo teu terminal antes de arrancar o backend. O watchdog atual usa 300 ms definidos no código.
+O backend lê o ID e a velocidade a partir do `.env` da raiz do projeto. As variáveis definidas no terminal têm prioridade. O watchdog atual usa 300 ms definidos no código.

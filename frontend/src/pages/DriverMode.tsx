@@ -33,20 +33,18 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
   }[robot.phase];
   const canArm = robot.phase === "idle";
 
-  let instructions = "Mantém o telemóvel na horizontal para conduzir.";
+  let instructions = "Roda o telemóvel para paisagem para conduzir.";
   if (tilt.input === "on") {
     if (!tilt.hasReading) {
-      instructions = "Sem leituras de inclinação. Desbloqueia a rotação e coloca o telemóvel na horizontal.";
-    } else if (!tilt.calibrated) {
-      instructions = "Segura o telemóvel na posição em que queres manter o Thymio parado e calibra.";
+      instructions = "Sem leituras de inclinação. Desbloqueia a rotação e roda o telemóvel para paisagem.";
     } else if (tilt.phase === "idle" && !tilt.centered) {
-      instructions = "Volta à posição neutra para armar.";
+      instructions = "Para armar, segura o telemóvel de pé em paisagem, com o ecrã virado para ti, como para tirar uma foto.";
     } else if (tilt.phase === "arming") {
       instructions = "Mantém o telemóvel no neutro até a marcha ficar armada.";
     } else if (tilt.phase === "armed") {
       instructions = "Afasta a borda superior para avançar, aproxima-a para recuar e baixa um lado para virar.";
     } else {
-      instructions = "Neutro calibrado.";
+      instructions = "Mantém o telemóvel de pé em paisagem, com o ecrã virado para ti.";
     }
   }
 
@@ -65,10 +63,8 @@ function TiltControls({ tilt, robot }: { tilt: TiltDrive; robot: SessionStatus["
           </button>
         ) : (
           <div className="tilt-actions">
-            <button className="secondary" type="button" onClick={tilt.calibrate}
-              disabled={!tilt.hasReading || tilt.phase !== "idle"}>Calibrar neutro</button>
             <button className="primary" type="button" onClick={tilt.arm}
-              disabled={!canArm || !tilt.hasReading || !tilt.calibrated || !tilt.centered || tilt.phase !== "idle"}>
+              disabled={!canArm || !tilt.hasReading || !tilt.centered || tilt.phase !== "idle"}>
               Armar marcha
             </button>
           </div>

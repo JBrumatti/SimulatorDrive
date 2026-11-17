@@ -16,10 +16,9 @@ npm --prefix frontend run build
 .venv/bin/python -m tdmclient list --tdmaddr=127.0.0.1
 ```
 
-Substitui `ID_DO_NO` pelo identificador do Thymio Wireless. Se tens `SMARTDRIVE_ROBOT_MODE` definido numa configuração antiga, remove-o.
+Se ainda não tens um ficheiro `.env` na raiz, copia `.env.example` para `.env`. Define `SMARTDRIVE_TDM_NODE_ID` com o identificador do Thymio Wireless e, se quiseres ajustar a velocidade, define `SMARTDRIVE_THYMIO_BASE_SPEED`. Se tens `SMARTDRIVE_ROBOT_MODE` definido numa configuração antiga, remove-o.
 
 ```bash
-export SMARTDRIVE_TDM_NODE_ID='ID_DO_NO'
 .venv/bin/python -m uvicorn app.main:app --app-dir backend \
   --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
 ```
@@ -28,7 +27,7 @@ No computador, abre <http://127.0.0.1:8765>. Para usar a câmara e os sensores n
 
 Abre o mesmo URL HTTPS do ngrok nos dois telemóveis. Entra como **Camera** num e **Driver** no outro, usando o mesmo identificador de sessão. Na Camera, toca em **Ativar câmara**. O FastAPI serve a página, a API e o WebSocket na mesma porta. Neste fluxo, o Vite compila o frontend durante `npm run build`.
 
-No Driver, ativa a inclinação com o telemóvel em paisagem, calibra e arma no neutro. O Thymio fica parado até inclinares o telemóvel para avançar ou recuar. Para o primeiro ensaio, mantém as rodas levantadas. [Guia de execução e comandos para Windows](docs/ambiente.md).
+No Driver, coloca o telemóvel de pé em paisagem, com o lado comprido na horizontal e o ecrã virado para ti. Ativa a inclinação e arma a marcha nessa posição. O Thymio fica parado até inclinares o telemóvel para avançar ou recuar. Para o primeiro ensaio, mantém as rodas levantadas. [Guia de execução e comandos para Windows](docs/ambiente.md).
 
 ## Painel do servidor
 

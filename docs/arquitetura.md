@@ -23,7 +23,7 @@ flowchart LR
 
 O FastAPI serve a aplicação React compilada, a API e o WebSocket na mesma origem. No computador, podes abrir a aplicação diretamente em localhost. Nos telemóveis, o ngrok fornece o URL HTTPS. [Guia de execução](ambiente.md).
 
-A página pede um modo e um identificador de sessão. O Driver calibra uma posição neutra e a app converte a inclinação em `throttle` e `steering`. O Driver mostra o estado da sessão e o vídeo, com **STOP** disponível também em ecrã inteiro. A Camera usa a câmara traseira quando disponível e mostra a pré-visualização.
+A página pede um modo e um identificador de sessão. O Driver arma a marcha com o telemóvel de pé em paisagem e o ecrã virado para quem conduz. A app converte a inclinação em `throttle` e `steering`. O Driver mostra o estado da sessão e o vídeo, com **STOP** disponível também em ecrã inteiro. A Camera usa a câmara traseira quando disponível e mostra a pré-visualização.
 
 ## Painel local
 
