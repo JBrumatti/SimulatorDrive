@@ -18,6 +18,11 @@ async def lifespan(app: FastAPI):
         settings.node_id, settings.base_speed, lambda: manager.publish_status(),
     )
     manager = app.state.sessions = SessionManager(controller)
+    if not settings.node_id:
+        controller.detail = "Ensaio de vídeo sem Thymio. Marcha desativada."
+        yield
+        return
+
     worker = create_task(controller.run())
     try:
         yield

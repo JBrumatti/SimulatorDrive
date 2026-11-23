@@ -68,6 +68,18 @@ ngrok http http://127.0.0.1:8765 --traffic-policy-file caminho-da-politica.yml
 
 Abre o URL **HTTPS** mostrado pelo ngrok nos dois telemóveis. Se a página de aviso do ngrok aparecer, toca em **Visit Site**. O túnel expõe a aplicação e a sinalização pela mesma origem. O navegador liga-se à sessão por `wss://`. Mantém o FastAPI e o ngrok ativos durante o ensaio e termina o túnel com `Ctrl+C`. [WebSockets no ngrok](https://ngrok.com/docs/using-ngrok-with/websockets).
 
+### Ensaio entre telemóveis sem Thymio
+
+Na branch `camera-etapa-2`, o servidor arranca sem iniciar o TDM quando o ID do nó está vazio. O Driver pode receber vídeo e fica com a marcha desativada. Na raiz do projeto, compila o frontend e arranca o FastAPI.
+
+```bash
+npm --prefix frontend run build &&
+  SMARTDRIVE_TDM_NODE_ID= .venv/bin/python -m uvicorn app.main:app --app-dir backend \
+    --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
+```
+
+Abre o túnel do ngrok para a porta 8765 e segue os passos de vídeo abaixo.
+
 ### Vídeo e ecrã inteiro
 
 1. Liga os dois telemóveis à mesma rede Wi-Fi ou hotspot para o primeiro ensaio de vídeo.
@@ -117,7 +129,7 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 
 | Variável | Valor padrão | Quando usar |
 | --- | --- | --- |
-| `SMARTDRIVE_TDM_NODE_ID` | Vazio | Obrigatória. Usa o identificador do Thymio Wireless indicado pelo TDM. |
+| `SMARTDRIVE_TDM_NODE_ID` | Vazio | Usa o identificador indicado pelo TDM para ativar o controlo físico. Deixa vazio para o ensaio de vídeo. |
 | `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com a inclinação máxima. Aceita inteiros entre 40 e 200. |
 | `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
 | `VITE_SMARTDRIVE_STUN_URL` | Vazio | URL STUN opcional para a compilação do frontend. |

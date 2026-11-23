@@ -23,14 +23,10 @@ class Settings:
                 "O SmartDrive só suporta o Thymio Wireless. Remove SMARTDRIVE_ROBOT_MODE "
                 "e define SMARTDRIVE_TDM_NODE_ID."
             )
-        node = (values.get("SMARTDRIVE_TDM_NODE_ID") or "").strip()
+        node = environ.get("SMARTDRIVE_TDM_NODE_ID", "").strip()
         if not node:
             raise ValueError("Define SMARTDRIVE_TDM_NODE_ID com o ID do Thymio Wireless no TDM.")
-        speed_error = f"SMARTDRIVE_THYMIO_BASE_SPEED deve ser um inteiro entre 40 e {MAX_WHEEL_TARGET}."
-        try:
-            speed = int(values.get("SMARTDRIVE_THYMIO_BASE_SPEED", "40"))
-        except (TypeError, ValueError) as error:
-            raise ValueError(speed_error) from error
+        speed = int(environ.get("SMARTDRIVE_THYMIO_BASE_SPEED", "40"))
         if not 40 <= speed <= MAX_WHEEL_TARGET:
             raise ValueError(speed_error)
         return cls(node, speed)
