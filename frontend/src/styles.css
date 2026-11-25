@@ -230,6 +230,40 @@ dd { font-size: 0.88rem; font-weight: 700; overflow-wrap: anywhere; }
 .stop-button:hover { background: var(--red-hover); }
 .stop-button:focus-visible { outline-color: currentColor; outline-offset: -5px; }
 
+.traffic-alert {
+  position: absolute;
+  z-index: 1;
+  top: 25%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.8rem 1.1rem;
+  border: 2px solid var(--paper);
+  color: var(--paper);
+  background: #b40022;
+  box-shadow: 0 3px 16px #0006;
+  font-size: clamp(1rem, 2.5vw, 1.35rem);
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+.traffic-alert-sign {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.6rem;
+  height: 2.6rem;
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+  color: #b40022;
+  background: var(--paper);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
 .gyro-diagnostic { border-top: 1px solid var(--line); font-size: 0.875rem; }
 .gyro-diagnostic summary { padding: 0.7rem 0; cursor: pointer; }
 .motion-panel { display: grid; justify-items: start; gap: 0.65rem; padding: 0.8rem; border: 1px solid var(--line); background: var(--paper); }

@@ -2,6 +2,7 @@ import { ConnectionStatus, type SessionViewProps } from "../components/Connectio
 import { FullscreenView } from "../components/FullscreenView";
 import { MotionStatus, type MotionStatusProps } from "../components/MotionStatus";
 import { VideoPanel } from "../components/VideoPanel";
+import { AlertOverlay } from "../components/AlertOverlay";
 import type { TiltDrive } from "../hooks/useTiltDrive";
 import type { ReportPlayback, SessionStatus } from "../services/protocol";
 import type { ReceivedVideo, VideoFailure } from "../services/webrtc";
@@ -99,6 +100,7 @@ export function DriverMode({ acknowledgment, sendSample, tilt, video, videoFailu
             controls={<TiltControls tilt={tilt} robot={status.robot} />}>
             <VideoPanel video={video} cameraConnected={status.cameraConnected}
               cameraStreaming={status.cameraStreaming} videoFailure={videoFailure} reportPlayback={reportPlayback} />
+            <AlertOverlay active={status.cameraConnected && status.cameraStreaming && status.stopAlert !== null} />
           </FullscreenView>
           <details className="gyro-diagnostic">
             <summary>Diagnóstico do giroscópio</summary>

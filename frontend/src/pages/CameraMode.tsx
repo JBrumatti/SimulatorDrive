@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
+import { AlertOverlay } from "../components/AlertOverlay";
 import { FullscreenView } from "../components/FullscreenView";
+import { startStopDetection, type StopDetection, type StopDetectorState } from "../services/stopDetection";
+import type { ReportStopDetection } from "../services/protocol";
 import { VIDEO_FAILURE_MESSAGES, type VideoFailure } from "../services/webrtc";
 
-function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFailure }: {
+function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFailure, captureId, reportStopDetection }: {
   changeCamera: (stream: MediaStream | null) => boolean;
   driverConnected: boolean;
   cameraStreaming: boolean;
   videoFailure: VideoFailure | null;
+  captureId: string | null;
+  reportStopDetection: ReportStopDetection;
 }) {
   const preview = useRef<HTMLVideoElement>(null);
   const capture = useRef<MediaStream | null>(null);
@@ -15,6 +20,8 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stopDetection, setStopDetection] = useState<StopDetection>({ active: false, score: 0 });
+  const [detectorState, setDetectorState] = useState<StopDetectorState>("loading");
 
   useEffect(() => () => {
     requestGeneration.current += 1;
@@ -28,6 +35,17 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
     video.srcObject = stream;
     return () => { video.srcObject = null; };
   }, [stream]);
+
+  useEffect(() => {
+    if (!stream || !preview.current || !captureId) return;
+    return startStopDetection(preview.current, {
+      onChange: (detection) => {
+        setStopDetection(detection);
+        reportStopDetection(captureId, detection);
+      },
+      onState: setDetectorState,
+    });
+  }, [stream, captureId, reportStopDetection]);
 
   function stopCamera() {
     const current = capture.current;
@@ -91,11 +109,17 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
           {stream ? "Desativar câmara" : requesting ? "A pedir acesso à câmara…" : "Ativar câmara"}
         </button>
         {videoFailure && <p className="error" role="alert">{VIDEO_FAILURE_MESSAGES[videoFailure]}</p>}
+        {stream && <p className={detectorState === "unavailable" ? "error" : "hint"}
+          role={detectorState === "unavailable" ? "alert" : "status"}>
+          {detectorState === "unavailable" ? "Deteção STOP indisponível"
+            : detectorState === "loading" ? "A iniciar deteção STOP…" : "Deteção STOP ativa"}
+        </p>}
       </div>
     }>
       {stream ? (
         <>
           <video ref={preview} autoPlay muted playsInline aria-label="Imagem da câmara local" />
+          <AlertOverlay active={stopDetection.active} />
           <p className="feed-status" role="status">{driverConnected ? "Câmara ativa" : "À espera do Driver"}</p>
         </>
       ) : (
@@ -108,14 +132,16 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
   );
 }
 
-export function CameraMode({ changeCamera, videoFailure, ...session }: SessionViewProps & {
+export function CameraMode({ changeCamera, videoFailure, reportStopDetection, ...session }: SessionViewProps & {
   changeCamera: (stream: MediaStream | null) => boolean;
   videoFailure: VideoFailure | null;
+  reportStopDetection: ReportStopDetection;
 }) {
   return (
     <ConnectionStatus {...session} role="camera">
       {session.connection.phase === "connected" && (
         <CameraCapture changeCamera={changeCamera} videoFailure={videoFailure}
+          captureId={session.connection.status.captureId} reportStopDetection={reportStopDetection}
           driverConnected={session.connection.status.driverConnected}
           cameraStreaming={session.connection.status.cameraStreaming} />
       )}

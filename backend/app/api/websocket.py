@@ -10,6 +10,7 @@ from ..video.preview import PreviewRelay
 from ..video.signaling import parse_signal
 from .protocol import (
     CLIENT_ROLES, ROLES, SESSION_ID_PATTERN, VIDEO_STATES, decode_client_message, parse_drive, parse_motion_sample,
+    parse_stop_detection,
 )
 
 router = APIRouter()
@@ -104,6 +105,12 @@ async def receive_messages(
             session.set_camera_streaming(streaming)
             if not streaming and preview is not None:
                 preview.camera_stopped(session_id, participant)
+            continue
+        if kind == "stop-detection":
+            detection = parse_stop_detection(message)
+            if detection is None:
+                return "invalid-message"
+            session.report_stop_detection(*detection)
             continue
         if kind.startswith("preview-"):
             if preview is not None:

@@ -15,6 +15,7 @@ Preparar o Thymio Wireless, o dongle, o FastAPI e o endereço HTTPS reservado à
 | Driver desligado, sensores indisponíveis ou ecrã rodado | Ambos os motores param. É necessário voltar ao neutro e rearmar. O neutro corresponde ao telemóvel de pé em paisagem, com o ecrã virado para quem conduz. |
 | Vídeo interrompido ou congelado | O Driver assinala a perda de imagem. |
 | Ecrã inteiro | A Camera mantém a pré-visualização. No Driver em paisagem, vídeo, STOP e saída ficam acessíveis. |
+| Aviso de sinal STOP | A Camera e o Driver da mesma sessão mostram **Sinal STOP detetado** após confirmação em dois fotogramas. O aviso aparece também em ecrã inteiro, mantendo STOP e saída acessíveis. Duas análises negativas ou o fim da captura limpam o aviso. |
 | Falha do backend ou do dongle | O temporizador local do Thymio para os motores. Fazer primeiro com rodas levantadas. |
 | Permissões no Safari | A app mostra o erro quando o acesso é recusado e permite tentar de novo. Ao fechar a Camera, a captura termina. |
 
@@ -36,7 +37,15 @@ Arrancar o servidor nas portas padrão com o ID do Thymio configurado. Apontar o
 
 - Confirmar desarme por falha de vídeo após implementar a paragem associada.
 - Ensaiar a proteção por proximidade durante a marcha, em vários ângulos e distâncias.
-- Validar a deteção do sinal STOP sob várias distâncias, ângulos e condições de luz. Incluir objetos vermelhos como casos negativos.
+- Validar a deteção do sinal STOP sob várias distâncias, ângulos e condições de luz. Incluir objetos vermelhos como casos negativos. Confirmar o popup no Driver em ecrã inteiro nativo, entrada tardia durante uma deteção e limpeza ao desativar a Camera. A deteção é informativa.
+
+### Evidência da integração do aviso STOP
+
+Em 2026-11-23, passaram seis casos automatizados da deteção, três casos do parser do frontend e sete testes Python de validação, sessões e WebSocket. O controlador dos testes recusa qualquer comando de movimento.
+
+O ensaio de navegador usou Chrome com duas páginas, vídeo de câmara sintética e o WebSocket real de um servidor isolado. Confirmou o aviso na Camera e no Driver, entrada tardia, vista normal em retrato, ecrã inteiro nativo e vista expandida em paisagem, limpeza após deteções negativas e falha do detetor, manutenção do vídeo e acesso a STOP e saída. O runtime MediaPipe e o modelo reais também carregaram e analisaram a câmara sintética sem sinal STOP.
+
+O reconhecimento positivo desse fluxo foi exercitado com resultados de deteção controlados. O ensaio com o sinal impresso, os telemóveis pelo ngrok e o desempenho no equipamento final continuam pendentes. Não foi realizado ensaio de movimento com o Thymio para esta alteração.
 
 ## Latência
 

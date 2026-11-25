@@ -15,6 +15,7 @@ class Session:
     pair_id: str | None = None
     camera_streaming: bool = False
     capture_id: str | None = None
+    stop_alert: dict[str, object] | None = None
     driver_video: str | None = None
     driver_motion: dict[str, object] | None = None
     last_drive_at: int | None = None
@@ -26,9 +27,18 @@ class Session:
             return
         self.camera_streaming = streaming
         self.capture_id = uuid4().hex if streaming else None
+        self.stop_alert = None
         self.driver_video = None
         if not streaming and self.pair_id is not None:
             self.pair_id = uuid4().hex
+        self.publish_status()
+
+    def report_stop_detection(self, capture_id: str, active: bool, score: float) -> None:
+        if not self.camera_streaming or capture_id != self.capture_id:
+            return
+        if active == (self.stop_alert is not None):
+            return
+        self.stop_alert = {"label": "stop", "score": score} if active else None
         self.publish_status()
 
     def relay_signal(self, role: str, message: dict[str, object]) -> None:
@@ -54,6 +64,8 @@ class Session:
             camera_streaming=self.camera_streaming,
             pair_id=self.pair_id,
             robot=self.physical.status(),
+            capture_id=self.capture_id,
+            stop_alert=self.stop_alert,
         )
         arm_id = self.physical.arm_id if self.physical.owner is self else None
         for role, participant in self.participants.items():
@@ -129,6 +141,7 @@ class SessionManager:
         if role == "camera":
             session.camera_streaming = False
             session.capture_id = None
+            session.stop_alert = None
         else:
             session.driver_motion = None
             session.last_drive_at = None

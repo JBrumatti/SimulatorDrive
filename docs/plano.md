@@ -28,7 +28,9 @@ Identificar o nó pelo TDM e ensaiar o adaptador em `robot/thymio.py` e o tempor
 
 ## 5. Alertas de trânsito
 
-Implementar a amostragem da Camera, a rota em `api/frames.py` e a receção dos JPEGs, seguida do detetor de STOP em OpenCV. Introduzir confirmação em vários frames e supressão temporária de alertas repetidos. Semáforos e passadeiras podem ser acrescentados após validar o primeiro detetor.
+A Camera já analisa localmente o vídeo com MediaPipe e EfficientDet-Lite0 INT8. Duas deteções consecutivas da classe `stop sign` com pontuação mínima de 0,60 ativam o aviso na Camera e no Driver; duas análises negativas limpam-no. O backend conserva o estado por sessão e encaminha-o pelo WebSocket. O aviso funciona em ecrã inteiro e é informativo. [Protocolo da deteção](protocolo.md#deteção-de-sinais-stop).
+
+Validar o sinal impresso e o desempenho nos telemóveis antes de ampliar a deteção a semáforos e passadeiras. O envio de JPEGs para uma futura análise no backend continua previsto.
 
 **Concluído quando** o Driver recebe o alerta na pista, a análise não interrompe o vídeo e o ensaio regista deteções e falsos alertas.
 

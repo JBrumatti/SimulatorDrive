@@ -10,6 +10,7 @@ CLIENT_ROLES = {
     "drive": ("driver",),
     "stop": ("driver",),
     "camera-status": ("camera",),
+    "stop-detection": ("camera",),
     "video-status": ("driver",),
     "offer": ("camera",),
     "answer": ("driver",),
@@ -78,6 +79,20 @@ def parse_drive(message: dict) -> tuple[str, int, float, float] | None:
     return arm_id, seq, float(throttle), float(steering)
 
 
+def parse_stop_detection(message: dict) -> tuple[str, bool, float] | None:
+    capture_id, active, score = message.get("captureId"), message.get("active"), message.get("score")
+    if not isinstance(capture_id, str) or not 1 <= len(capture_id) <= 64 or type(active) is not bool:
+        return None
+    try:
+        if type(score) not in (int, float) or not isfinite(score) or not 0 <= score <= 1:
+            return None
+    except OverflowError:
+        return None
+    if (active and score < 0.6) or (not active and score != 0):
+        return None
+    return capture_id, active, float(score)
+
+
 def session_status(
     *,
     driver_connected: bool,
@@ -85,6 +100,8 @@ def session_status(
     camera_streaming: bool,
     pair_id: str | None,
     robot: dict,
+    capture_id: str | None,
+    stop_alert: dict | None,
 ) -> dict[str, object]:
     return {
         "type": "status",
@@ -93,4 +110,6 @@ def session_status(
         "cameraStreaming": camera_streaming,
         "pairId": pair_id,
         "robot": robot,
+        "captureId": capture_id,
+        "stopAlert": stop_alert,
     }

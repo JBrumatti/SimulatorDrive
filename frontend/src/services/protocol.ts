@@ -1,6 +1,15 @@
+import type { StopDetection } from "./stopDetection";
+
 export const SESSION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const ROLE_LABELS = { driver: "Driver", camera: "Camera" } as const;
 export type Role = keyof typeof ROLE_LABELS;
+
+export interface StopAlert {
+  label: "stop";
+  score: number;
+}
+
+export type ReportStopDetection = (captureId: string, detection: StopDetection) => void;
 
 export interface SessionStatus {
   type: "status";
@@ -8,6 +17,8 @@ export interface SessionStatus {
   cameraConnected: boolean;
   cameraStreaming: boolean;
   pairId: string | null;
+  captureId: string | null;
+  stopAlert: StopAlert | null;
   armId?: string;
   robot: {
     mode: "thymio";
@@ -74,6 +85,8 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && typeof message.cameraConnected === "boolean"
     && typeof message.cameraStreaming === "boolean"
     && (typeof message.pairId === "string" || message.pairId === null)
+    && (message.captureId == null || typeof message.captureId === "string")
+    && (message.stopAlert == null || isStopAlert(message.stopAlert))
     && (message.armId === undefined || typeof message.armId === "string")
     && isRecord(robot)
     && robot.mode === "thymio"
@@ -83,6 +96,12 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && typeof robot.phase === "string"
     && ["idle", "arming", "armed", "stopping", "unconfirmed", "unavailable"].includes(robot.phase)
     && typeof robot.detail === "string";
+}
+
+function isStopAlert(value: unknown): value is StopAlert {
+  return isRecord(value) && value.label === "stop"
+    && typeof value.score === "number" && Number.isFinite(value.score)
+    && value.score >= 0.6 && value.score <= 1;
 }
 
 function parseSignal(message: Record<string, unknown>): Signal | null {
@@ -106,7 +125,7 @@ export function parseServerMessage(data: string): SessionStatus | SessionError |
   try {
     const message: unknown = JSON.parse(data);
     if (!isRecord(message)) return null;
-    if (isStatus(message)) return message;
+    if (isStatus(message)) return { ...message, captureId: message.captureId ?? null, stopAlert: message.stopAlert ?? null };
     if (message.type === "motion-ack"
       && typeof message.seq === "number" && Number.isSafeInteger(message.seq) && message.seq >= 0
       && typeof message.received === "number" && Number.isSafeInteger(message.received) && message.received >= 1) {

@@ -4,7 +4,7 @@ import { useTiltDrive } from "./hooks/useTiltDrive";
 import { CameraMode } from "./pages/CameraMode";
 import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
-import { parseServerMessage, toPreviewSignal, type ControlCommand, type MotionAck, type ReportPlayback, type Role, type RotationRate } from "./services/protocol";
+import { parseServerMessage, toPreviewSignal, type ControlCommand, type MotionAck, type ReportPlayback, type ReportStopDetection, type Role, type RotationRate } from "./services/protocol";
 import { connectSession } from "./services/websocket";
 import { createVideoPeer, type ReceivedVideo, type VideoFailure } from "./services/webrtc";
 
@@ -36,6 +36,12 @@ export function App() {
     const socket = activeSocket.current;
     if (socket?.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify({ type: "video-status", pairId, state }));
+    }
+  }, []);
+  const reportStopDetection = useCallback<ReportStopDetection>((captureId, detection) => {
+    const socket = activeSocket.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "stop-detection", captureId, ...detection }));
     }
   }, []);
 
@@ -213,7 +219,8 @@ export function App() {
     <div className={showStop ? "app has-stop" : "app"}>
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
-          ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure} />
+          ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure}
+              reportStopDetection={reportStopDetection} />
           : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample}
               tilt={tilt} video={remoteVideo} videoFailure={videoFailure} reportPlayback={reportPlayback} />}
       </main>
