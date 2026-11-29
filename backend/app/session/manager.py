@@ -1,11 +1,27 @@
-from asyncio import Queue
+from asyncio import Queue, QueueEmpty
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from time import monotonic
 from uuid import uuid4
 
 from ..api.protocol import session_status
 from ..robot.controller import PhysicalController
 from ..video.preview import PreviewRelay
+
+
+def enqueue_latest_sensors(participant, message):
+    # Coalesce only sensor snapshots. Preserve all status/error/signalling items.
+    queued = []
+    while True:
+        try:
+            item = participant.get_nowait()
+        except QueueEmpty:
+            break
+        if item.get("type") != "sensors":
+            queued.append(item)
+    for item in queued:
+        participant.put_nowait(item)
+    participant.put_nowait({**message, "_queuedAt": monotonic()})
 
 
 @dataclass
@@ -57,6 +73,12 @@ class Session:
     def stop(self, reason: str) -> bool:
         return self.physical.stop(self, reason)
 
+    def set_turn_signal(self, side: str) -> bool:
+        return self.physical.set_turn_signal(self, side)
+
+    def set_horn(self, active: bool) -> bool:
+        return self.physical.set_horn(self, active)
+
     def publish_status(self) -> None:
         status = session_status(
             driver_connected="driver" in self.participants,
@@ -89,6 +111,16 @@ class SessionManager:
         self.monitor_changed()
         for session in self._sessions.values():
             session.publish_status()
+
+    def publish_sensors(self, message):
+        for session in self._sessions.values():
+            driver = session.participants.get("driver")
+            if driver is not None:
+                enqueue_latest_sensors(driver, message)
+
+    def sensor_snapshot(self):
+        snapshot = getattr(self.physical, "sensor_snapshot", None)
+        return snapshot() if callable(snapshot) else None
 
     def monitor_sessions(self) -> list[dict[str, object]]:
         result = []
@@ -126,6 +158,10 @@ class SessionManager:
         if len(session.participants) == 2:
             session.pair_id = uuid4().hex
         session.publish_status()
+        if role == "driver":
+            sensors = self.sensor_snapshot()
+            if sensors is not None:
+                enqueue_latest_sensors(participant, sensors)
         return session
 
     def leave(
@@ -145,6 +181,12 @@ class SessionManager:
         else:
             session.driver_motion = None
             session.last_drive_at = None
+            clear_signal = getattr(self.physical, "clear_turn_signal", None)
+            if callable(clear_signal):
+                clear_signal(session)
+            clear_horn = getattr(self.physical, "clear_horn", None)
+            if callable(clear_horn):
+                clear_horn(session)
         if role == "driver" and self.physical.owner is session:
             session.stop("driver-disconnected")
         elif session.participants:

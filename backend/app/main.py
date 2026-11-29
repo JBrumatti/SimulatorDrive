@@ -16,6 +16,8 @@ async def lifespan(app: FastAPI):
     settings = Settings.from_env()
     controller = PhysicalController(
         settings.node_id, settings.base_speed, lambda: manager.publish_status(),
+        proximity_reference=settings.proximity_reference,
+        sensors_changed=lambda message: manager.publish_sensors(message),
     )
     manager = app.state.sessions = SessionManager(controller)
     if not settings.node_id:

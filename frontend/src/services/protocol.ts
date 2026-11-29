@@ -3,6 +3,7 @@ import type { StopDetection } from "./stopDetection";
 export const SESSION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const ROLE_LABELS = { driver: "Driver", camera: "Camera" } as const;
 export type Role = keyof typeof ROLE_LABELS;
+export type TurnSignal = "off" | "left" | "right" | "both";
 
 export interface StopAlert {
   label: "stop";
@@ -27,14 +28,35 @@ export interface SessionStatus {
     stopReason: string | null;
     phase: "unavailable" | "unconfirmed" | "idle" | "arming" | "armed" | "stopping";
     detail: string;
+    turnSignal?: TurnSignal;
+    turnSignalRequested?: TurnSignal;
+    hornActive?: boolean;
+    hornRequested?: boolean;
+    hornError?: "sd-missing" | "unconfirmed" | null;
   };
 }
 
+export interface SensorsMessage {
+  type: "sensors";
+  raw: number[] | null;
+  percent: number[] | null;
+  reference: number;
+  ageMs: number | null;
+  staleAfterMs: number;
+}
+
+export interface ReceivedSensors {
+  message: SensorsMessage;
+  receivedAt: number;
+}
+
 export type StopReason = "operator" | "input-unavailable";
-export type InputLoss = "orientation-changed" | "reading-expired" | "page-hidden";
+export type InputLoss = "orientation-changed" | "reading-expired" | "page-hidden" | "focus-lost";
 
 export type ControlCommand =
-  | { type: "arm"; control: "tilt" }
+  | { type: "horn"; active: boolean }
+  | { type: "turn-signal"; side: TurnSignal }
+  | { type: "arm"; control: "pedals" }
   | { type: "drive"; armId: string; seq: number; throttle: number; steering: number }
   | { type: "stop"; reason: "operator" }
   | { type: "stop"; reason: "input-unavailable"; inputCause: InputLoss };
@@ -95,13 +117,32 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && (typeof robot.right === "number" || robot.right === null)
     && typeof robot.phase === "string"
     && ["idle", "arming", "armed", "stopping", "unconfirmed", "unavailable"].includes(robot.phase)
-    && typeof robot.detail === "string";
+    && typeof robot.detail === "string"
+    && (robot.turnSignal === undefined || ["off", "left", "right", "both"].includes(robot.turnSignal as string))
+    && (robot.turnSignalRequested === undefined || ["off", "left", "right", "both"].includes(robot.turnSignalRequested as string))
+    && (robot.hornActive === undefined || typeof robot.hornActive === "boolean")
+    && (robot.hornRequested === undefined || typeof robot.hornRequested === "boolean")
+    && (robot.hornError == null || ["sd-missing", "unconfirmed"].includes(robot.hornError as string));
 }
 
 function isStopAlert(value: unknown): value is StopAlert {
   return isRecord(value) && value.label === "stop"
     && typeof value.score === "number" && Number.isFinite(value.score)
     && value.score >= 0.6 && value.score <= 1;
+}
+
+function isSensors(message: Record<string, unknown>): message is SensorsMessage & Record<string, unknown> {
+  if (message.type !== "sensors" || !Number.isInteger(message.reference)
+    || (message.reference as number) < 1 || (message.reference as number) > 32767
+    || message.staleAfterMs !== 1000) return false;
+  if (message.raw === null || message.percent === null || message.ageMs === null) {
+    return message.raw === null && message.percent === null && message.ageMs === null;
+  }
+  return typeof message.ageMs === "number" && Number.isFinite(message.ageMs) && message.ageMs >= 0
+    && Array.isArray(message.raw) && message.raw.length === 7
+    && message.raw.every((value) => Number.isInteger(value) && value >= 0 && value <= 32767)
+    && Array.isArray(message.percent) && message.percent.length === 7
+    && message.percent.every((value) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100);
 }
 
 function parseSignal(message: Record<string, unknown>): Signal | null {
@@ -121,10 +162,11 @@ function parseSignal(message: Record<string, unknown>): Signal | null {
   return { type, pairId, candidate: { candidate: value, sdpMid, sdpMLineIndex, usernameFragment } };
 }
 
-export function parseServerMessage(data: string): SessionStatus | SessionError | MotionAck | Signal | PreviewMessage | null {
+export function parseServerMessage(data: string): SessionStatus | SessionError | MotionAck | Signal | PreviewMessage | SensorsMessage | null {
   try {
     const message: unknown = JSON.parse(data);
     if (!isRecord(message)) return null;
+    if (isSensors(message)) return message;
     if (isStatus(message)) return { ...message, captureId: message.captureId ?? null, stopAlert: message.stopAlert ?? null };
     if (message.type === "motion-ack"
       && typeof message.seq === "number" && Number.isSafeInteger(message.seq) && message.seq >= 0

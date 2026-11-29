@@ -4,7 +4,7 @@ import { useTiltDrive } from "./hooks/useTiltDrive";
 import { CameraMode } from "./pages/CameraMode";
 import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
-import { parseServerMessage, toPreviewSignal, type ControlCommand, type MotionAck, type ReportPlayback, type ReportStopDetection, type Role, type RotationRate } from "./services/protocol";
+import { parseServerMessage, toPreviewSignal, type ControlCommand, type MotionAck, type ReportPlayback, type ReportStopDetection, type ReceivedSensors, type Role, type RotationRate } from "./services/protocol";
 import { connectSession } from "./services/websocket";
 import { createVideoPeer, type ReceivedVideo, type VideoFailure } from "./services/webrtc";
 
@@ -27,6 +27,9 @@ export function App() {
   const localStream = useRef<MediaStream | null>(null);
   const [remoteVideo, setRemoteVideo] = useState<ReceivedVideo | null>(null);
   const [videoFailure, setVideoFailure] = useState<VideoFailure | null>(null);
+  const [sensors, setSensors] = useState<ReceivedSensors | null>(null);
+  const [signalError, setSignalError] = useState<string | null>(null);
+  const [hornError, setHornError] = useState<string | null>(null);
   const nextSeq = useRef(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [connection, setConnection] = useState<Connection>({ phase: "connecting" });
@@ -90,6 +93,9 @@ export function App() {
     setSelection({ sessionId, role });
     setConnection({ phase: "connecting" });
     setAck(null);
+    setSensors(null);
+    setSignalError(null);
+    setHornError(null);
     nextSeq.current = 0;
 
     const socket = connectSession(sessionId, role);
@@ -98,7 +104,9 @@ export function App() {
     socket.onmessage = ({ data }) => {
       if (activeSocket.current !== socket || typeof data !== "string") return;
       const message = parseServerMessage(data);
-      if (message?.type === "status") {
+      if (message?.type === "sensors" && role === "driver") {
+        setSensors({message, receivedAt: performance.now()});
+      } else if (message?.type === "status") {
         if (role === "driver") tilt.receiveStatus(message);
         setConnection({ phase: "connected", status: message });
         const stream = localStream.current;
@@ -161,10 +169,16 @@ export function App() {
       } else if (message?.type === "motion-ack" && role === "driver") {
         setAck({ ...message, at: performance.now() });
       } else if (message?.type === "error" && message.recoverable) {
+        if (message.command === "horn") setHornError(message.code === "https-required"
+          ? "Abre por HTTPS para usar a buzina." : "Buzina indisponível. O robô está ocupado ou a parar.");
+        if (message.command === "turn-signal") setSignalError(message.code === "https-required"
+          ? "Abre por HTTPS para usar os piscas."
+          : "Pisca indisponível. O robô está ocupado ou a parar.");
         if (message.command === "arm") tilt.rejectArm(message.code);
         if (message.command === "stop") tilt.rejectStop();
       } else if (message?.type === "error") {
         clearSessionVideo();
+        setSensors(null);
         setConnection({
           phase: "disconnected",
           message: ERROR_MESSAGES.get(message.code) ?? "O servidor recusou a ligação.",
@@ -178,6 +192,7 @@ export function App() {
       if (activeSocket.current !== socket) return;
       activeSocket.current = null;
       clearSessionVideo();
+      setSensors(null);
       tilt.reset();
       setConnection((previous) => {
         if (previous.phase === "disconnected") return previous;
@@ -207,22 +222,30 @@ export function App() {
     activeSocket.current = null;
     socket?.close(1000);
     clearSessionVideo();
+    setSensors(null);
     tilt.reset();
     setSelection(null);
   }
 
   const session = selection && { sessionId: selection.sessionId, connection, onLeave: leave };
 
-  const showStop = selection?.role === "driver" && connection.phase === "connected";
 
   return (
-    <div className={showStop ? "app has-stop" : "app"}>
+    <div className="app">
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
           ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure}
               reportStopDetection={reportStopDetection} />
           : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample}
-              tilt={tilt} video={remoteVideo} videoFailure={videoFailure} reportPlayback={reportPlayback} />}
+              hornError={hornError} setHorn={(active) => {
+                setHornError(null);
+                return sendControl({type: "horn", active});
+              }}
+              signalError={signalError} setTurnSignal={(side) => {
+                setSignalError(null);
+                return sendControl({type: "turn-signal", side});
+              }}
+              tilt={tilt} sensors={sensors} video={remoteVideo} videoFailure={videoFailure} reportPlayback={reportPlayback} />}
       </main>
     </div>
   );

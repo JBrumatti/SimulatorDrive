@@ -17,9 +17,11 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 
 | Tipo | Sentido | Campos e efeito |
 | --- | --- | --- |
-| `arm` | Driver → servidor | `control: "tilt"` pede marcha por inclinação. Requer HTTPS e que o Thymio esteja disponível e desarmado. O pedido aceite devolve um novo `armId` no `status`, com `robot.phase: "arming"`. |
+| `arm` | Driver → servidor | `control: "pedals"` pede marcha por pedais com direção por inclinação lateral. O servidor também aceita `"tilt"` para compatibilidade com clientes anteriores. Requer HTTPS e que o Thymio esteja disponível e desarmado. O pedido aceite devolve um novo `armId` no `status`, com `robot.phase: "arming"`. |
 | `drive` | Driver → servidor | `armId`, `seq`, `throttle` e `steering`. Eixos em `[-1, 1]`. `seq` é inteiro crescente a partir de zero por autorização. Durante `arming`, ambos os eixos têm de ser zero. |
-| `stop` | Driver → servidor | `reason` vale `operator` ou `input-unavailable`. O Driver inclui `inputCause` para diagnosticar perda de inclinação. Invalida a autorização e pede alvos a zero. |
+| `stop` | Driver → servidor | `reason` vale `operator` ou `input-unavailable`. O Driver inclui `inputCause` (`orientation-changed`, `reading-expired`, `page-hidden` ou `focus-lost`) para diagnosticar a perda da entrada. Invalida a autorização e pede alvos a zero. |
+| `turn-signal` | Driver → servidor | `side: "off"`, `"left"`, `"right"` ou `"both"`; requer HTTPS e robô disponível. Não arma marcha nem renova o prazo dos motores. |
+| `horn` | Driver → servidor | `active` booleano; requer HTTPS, Driver e robô disponível. Pede reprodução de P0.wav no microSD ou paragem do áudio, sem armar ou renovar motores. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
 | `stop-detection` | Camera → servidor | `captureId`, `active` e `score`. Reporta a deteção local confirmada de um sinal STOP. Apenas a Camera pode enviar este tipo. |
 | `video-status` | Driver → servidor | `pairId` e `state` (`playing`, `stalled`, `blocked` ou `failed`). Alimenta o painel local com o estado observado no Driver. O servidor ignora relatórios de uma negociação anterior. |
@@ -38,7 +40,49 @@ Exemplo de comando:
 
 O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 25 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O Driver aguarda `robot.phase: "armed"` antes de enviar eixos diferentes de zero. Essa fase confirma que o Thymio aceitou armar com ambos os alvos a zero.
 
-`throttle > 0` corresponde a avanço e `throttle < 0` a marcha atrás. `steering > 0` reduz a magnitude da roda direita em relação à esquerda. Com `delta = 20 × steering`, os valores iniciais são `base + delta` para a roda esquerda e `base - delta` para a direita. Se o maior exceder 200, o backend reduz os dois na mesma proporção até o maior ficar a 200. Depois multiplica ambos por `throttle` e arredonda para inteiros. `throttle: 0` pede `0 / 0` mantendo a autorização. Se a inclinação inverter o sentido sem que o Thymio tenha confirmado alvos a zero, o servidor envia `0 / 0` e aguarda a confirmação antes de considerar o comando mais recente. [Ensaio pelo dongle](ambiente.md#ensaio-físico-pelo-dongle).
+`throttle > 0` corresponde a avanço e `throttle < 0` a marcha atrás.
+A direção positiva pede curva à direita: a roda esquerda (exterior) mantém
+`throttle × min(base, MAX_WHEEL_TARGET)` e a direita (interior) multiplica esse
+valor por `1 - steering`. Para a esquerda, aplica-se a redução à roda esquerda.
+A direção é limitada a `[-1, 1]`; no extremo, a roda interior pára, sem inversão.
+Por exemplo, base 150 e `throttle: 1` dão 150/150 ao centro, 150/75 com meia
+direção direita e 150/0 com direção máxima direita. O comando zero pede 0/0.
+A proteção do backend continua a exigir confirmação de zero antes de inverter
+o sinal das rodas. Os limites Python e Aseba atualmente observados são 500;
+a alteração do volante não os aumenta.
+
+## Pedais progressivos no Driver
+
+A orientação longitudinal não produz `throttle`; a inclinação lateral fornece
+apenas `steering`. O frontend calcula uma rampa pelo tempo monotónico decorrido:
+acelerar de 0 a 1 em 3000 ms, largar reduz de 1 a 0 em 2000 ms e travar reduz
+de 1 a 0 em 500 ms. O acelerador pede avanço e **Travão / Ré** pede marcha atrás
+se um novo gesto começar com a rampa e os últimos alvos confirmados a zero.
+
+Não há seletor Frente/Ré. Um gesto que comece durante movimento no sentido
+oposto apenas trava, mesmo que seja mantido depois de atingir zero. Para
+inverter, é preciso largar e voltar a premir com zero confirmado. Isto aplica-se
+tanto ao travão para recuar como ao acelerador para voltar ao avanço. Ambos
+os pedais premidos apenas travam; é preciso libertar ambos antes de retomar.
+Voltar a premir o pedal do mesmo sentido durante a desaceleração pode retomar
+a aceleração nesse sentido.
+
+Não há botão de armar: qualquer dos pedais inicia o pedido `arm`, com leituras de direção
+válidas e alvos zero confirmados. O arranque é permitido com qualquer ângulo lateral válido, sem validação de centro. Entrar na sessão ou ativar a direção não
+pede marcha nem causa movimento. Durante a autorização só são enviados eixos
+zero, mesmo que o telemóvel esteja inclinado; a direção atual é aplicada após confirmação. Só o gesto original, ainda premido sem o outro pedal, pode iniciar a
+rampa após confirmação. Libertar, cancelar, travar com o segundo pedal ou usar
+uma paragem automática cancela essa intenção; outros toques durante a espera não ficam guardados.
+
+Libertação fora do pedal, cancelamento de toque e perda de captura limpam a
+pressão correspondente. Espaço e Enter permitem manter o pedal focado premido.
+Paragem por obstáculo, perda de foco, mudança de orientação, expiração das leituras, página
+oculta e perda de ligação limpam a rampa e as pressões. A paragem continua a
+usar o caminho existente de confirmação, sem aguardar desaceleração normal.
+
+O estado atual confirma alvos de motor, não velocidade física medida. Um alvo
+zero confirmado não constitui medição de imobilização; os ensaios de inércia
+no Thymio continuam necessários.
 
 ## Sinalização WebRTC
 
@@ -67,7 +111,7 @@ A Camera cria a oferta e o Driver devolve a resposta. As duas pontas encaminham 
 {"type":"ice-candidate","pairId":"par-atual","candidate":{"candidate":"...","sdpMid":"0","sdpMLineIndex":0}}
 ```
 
-O estado da Camera indica captura na origem. O Driver apresenta o estado de reprodução com base nos fotogramas recebidos. A autorização de marcha depende da entrada de inclinação e do estado do robô.
+O estado da Camera indica captura na origem. O Driver apresenta o estado de reprodução com base nos fotogramas recebidos. A autorização de marcha depende da entrada de direção, do estado dos pedais e do estado do robô.
 
 ## Painel local
 
@@ -92,3 +136,146 @@ A sinalização da pré-visualização fica vinculada à Camera e ao socket loca
 ## Amostras para visão previstas
 
 A proposta prevê um token temporário entregue em `camera-token` e o envio de JPEGs por `POST /api/sessions/{sessionId}/frames`. O pedido usa `Authorization: Bearer <token>`, `Content-Type: image/jpeg` e o JPEG no corpo. A proposta limita cada imagem a 256 KiB e mantém até um envio em curso por Camera. Ao aceitar a amostra, o servidor devolve `202 Accepted` e disponibiliza o fotograma mais recente para análise. Os alertas previstos usam `traffic-alert` com `label` e `score` de 0 a 1. [Plano de alertas](plano.md#5-alertas-de-trânsito).
+
+
+## Direção linear e validade das leituras
+
+O comando é `clamp(ângulo / 70, -1, 1)`: 0° pede direção zero, 35° pede 0,5 e
+70° pede 1, de forma simétrica para a esquerda. Não há zona morta de 5° nem
+estado de validação/recentragem. O arranque inicial e a retoma após paragem não
+dependem do ângulo do volante. Os dois eixos continuam a zero durante a confirmação
+de autorização; depois são aplicadas a direção atual e a rampa do gesto mantido.
+A mistura de rodas e o raio mínimo da curva não mudaram.
+
+As amostras são válidas por 750 ms. Uma pausa curta não provoca o aviso anterior;
+uma perda prolongada continua a pedir `input-unavailable`, causa `reading-expired`,
+sem mostrar a mensagem vermelha de leituras interrompidas. As outras causas de
+perda de entrada e os watchdogs continuam ativos. A ausência de mensagens novas
+não é tratada como amostra nova; não se renovam artificialmente timestamps.
+
+## Proximidade no Driver
+
+O Aseba emite `sd_sensors` aproximadamente a 5 Hz: dois inteiros do canal,
+sequência cíclica de 0 a 32767 e sete valores `prox.horizontal`. O backend valida
+nó, canal, tamanho, valores e ordem, sem usar estas mensagens como confirmação
+dos motores. O evento `sd_ack` mantém o seu formato.
+
+O WebSocket envia apenas ao Driver:
+
+```json
+{"type":"sensors","raw":[0,1350,2650,3950,5000,0,1000],"percent":[0,27,53,79,100,0,20],"reference":5000,"ageMs":0,"staleAfterMs":1000}
+```
+
+Ordem: frente esquerda, frente intermédia esquerda, frente centro, frente
+intermédia direita, frente direita, trás esquerda e trás direita. `percent` é a
+intensidade normalizada e limitada a 100%, não uma medida de distância. Sem
+amostra, `raw`, `percent` e `ageMs` são `null`. `reference` é configurável por
+`SMARTDRIVE_PROXIMITY_REFERENCE` (1–32767).
+
+Cada fila conserva apenas a última telemetria pendente, preservando mensagens de
+estado, erro e sinalização. A idade inclui o tempo da amostra no backend e na
+fila; o frontend acrescenta o tempo desde a receção. Após 1000 ms os sensores
+ficam cinzentos, incluindo amostras antigas recebidas numa entrada tardia.
+Esta mensagem é independente de `status`; recebê-la no frontend não muda a
+autorização de marcha. Clientes não podem publicar sensores. Desligar a sessão
+limpa a leitura local.
+
+### Paragem por obstáculo ao máximo
+
+O controlador avalia amostras válidas recentes (até 1000 ms) e comandos de motor.
+Se qualquer sensor ultrapassar estritamente 50% e uma roda tiver alvo máximo
+configurado confirmado, pendente ou em transmissão, cancela o comando pendente,
+invalida `armId` e pede `sd_stop`. Isto inclui curvas e marcha atrás. Exatamente
+50% e alvos abaixo do máximo não disparam esta regra. Um obstáculo já presente
+também impede aplicar um novo comando máximo.
+
+O `status.robot` publica `stopReason: "obstacle-detected"`, primeiro com fase
+`stopping` e, após confirmação de zero, `idle`. O Driver limpa a rampa ao perder
+o `armId` e mostra «Obstáculo detetado!!!! Paragem automática», mesmo em ecrã
+inteiro. O motivo mantém-se até ao próximo arranque, que requer novo gesto num
+pedal e confirmação neutra. Uma confirmação de marcha atrasada não reativa os
+alvos. O desenho continua a preencher terços, sem título ou percentagens visíveis.
+
+## Piscas
+
+Os botões **← / →** abaixo do desenho alternam cada lado independentemente: `off`, `left`, `right`, `both`. Ligar o segundo ativa ambos; desligar um mantém o outro. O botão STOP foi retirado do Driver; o comando de protocolo `stop` continua disponível para paragens por perda de entrada e clientes anteriores.
+Só o Driver pode enviar `{"type":"turn-signal","side":"left"}`. O controlador
+aceita com o robô em `idle`, `arming` ou `armed` e rejeita pedidos de outra sessão
+quando existe um proprietário da marcha ou dos piscas. Uma nova autorização de
+marcha pode cancelar piscas de uma sessão parada anterior. Recusas recuperáveis
+mostram uma mensagem no Driver sem interromper a sessão.
+
+`status.robot.turnSignalRequested` contém o lado pedido e `turnSignal` o lado
+confirmado (`off`, `left`, `right`, `both`). O frontend mantém os botões selecionados pelo
+pedido e só anima os botões após confirmação, em âmbar. O desenho dos sensores
+e o corpo não têm animação de piscas; o preenchimento depende apenas das leituras.
+Campos ausentes num servidor
+antigo desativam os botões. A receção deste estado não altera `armId` ou a rampa.
+
+| Lado | Sensores físicos associados (`prox.horizontal`) | LEDs de `leds.prox.h` (índices desde zero) |
+| --- | --- | --- |
+| Esquerdo | 0, 1, 5 | 0, 1, 6 |
+| Direito | 3, 4, 6 | 4, 5, 7 |
+| Ambos | Todos os sete, incluindo centro | Todos os oito e LEDs adicionais |
+
+Há oito LEDs para sete sensores porque o central tem dois; estes só entram no
+modo de ambos os piscas. Nos modos de um lado, o Aseba controla os três LEDs
+selecionados a intensidade 32/0, alternando
+a cada 500 ms. Os outros mantêm uma indicação proporcional à proximidade
+(`raw / 160`, limitada a 32), assim como todos após desligar o pisca. A função
+assume o controlo visual dos LEDs, preservando as leituras dos sensores.
+[Interface LED oficial](https://mobsya.github.io/aseba/thymio-api.html#the-leds-of-proximity-sensors).
+
+Com `both` (código 3), piscam todos os LEDs horizontais, os dois indicadores de
+proximidade inferiores, o círculo superior, os RGB superiores e inferiores,
+botões, RC, temperatura e som. RGB piscam a branco e os restantes mantêm as suas
+cores físicas. No ecrã piscam apenas os dois botões. Ao sair de `both`,
+desligam-se as luzes adicionais e volta a indicação de proximidade nos LEDs
+horizontais; expiração e paragem fazem a mesma limpeza. LEDs de bateria,
+carregamento e cartão SD não são controláveis pela API e ficam fora deste modo.
+
+`sd_signal` e `sd_signal_ack` têm quatro inteiros: canal alto, canal baixo,
+sequência cíclica 0–32767 e lado (0/1/2/3). O backend renova o pedido a cada 250 ms,
+com sequência nova; o robô ignora sequências antigas e mantém o ritmo local sem
+reiniciar a cada renovação. O ACK tem listener próprio e não confirma motores.
+O envio aguarda o TDM por até 30 ms, sem esperar pelo ACK físico antes dos motores.
+Os botões deixam de piscar se faltar confirmação durante mais de um segundo.
+
+As setas são o mesmo caminho SVG, espelhado, com as mesmas dimensões e espessura.
+A cor visual dos botões está em `--turn-signal-color`, no grupo
+`.turn-signal-controls` em `frontend/src/styles.css` (inicialmente `#ffbf00`).
+Isto altera o ecrã; os LEDs vermelhos dos sensores físicos não são RGB.
+
+O comando interno de paragem, a paragem automática, a saída do Driver, o encerramento e a perda de ligação
+cancelam o pedido. O Aseba também cancela no `disarm` e deixa de piscar após
+1 s sem renovação. ACKs de pedidos cancelados não reativam o estado no backend.
+Nada nesta mensagem renova `ticks`, o watchdog dos motores ou a autorização.
+
+## Buzina por microSD
+
+`{"type":"horn","active":true}` pede `sound.play(0)` no Thymio, que lê
+`P0.wav` na raiz do cartão; `false` pede `sound.play(-1)`. O cartão deve estar em
+FAT32 e o WAV deve ser mono, PCM unsigned de 8 bits a 8000 Hz. O original MP3
+permanece no computador. O backend não envia nem copia áudio por TDM.
+
+`robot.hornRequested` e `hornActive` são booleanos: pedido e reprodução
+confirmada pelo comando. `hornError` vale `null`, `sd-missing` (cartão ausente)
+ou `unconfirmed` (sem confirmação durante mais de 1 s). Servidores antigos sem
+estes campos mantêm o botão desativado. Só Driver pode comandar; outra sessão
+não pode controlar áudio pertencente a uma sessão em uso.
+
+`sd_horn` tem canal alto/baixo, sequência e `active` (0/1). `sd_horn_ack` inclui
+os mesmos canal/seq, estado 0/1 e erro 0/1 (sem erro/sem cartão). ACK separado
+das confirmações dos motores. O envio TDM tem limite de 30 ms e não espera pelo
+ACK físico no caminho dos motores. O pedido renova a validade a cada 250 ms,
+mantendo **a mesma sequência**, para não reiniciar a música. O fim natural
+(`sound.finished`) confirma estado zero; não existe repetição automática.
+
+O temporizador local para o áudio após 1 s sem renovação. Paragem automática,
+saída do Driver, encerramento e perda de ligação limpam o pedido. Sequências
+antigas/duplicadas não reiniciam áudio cancelado. A buzina não muda `armId`,
+eixos, alvos, sensores ou o watchdog dos motores.
+
+O firmware verifica `sd.present`; o ACK confirma o comando e não prova que
+P0.wav existe ou é descodificável. O ensaio físico com o cartão continua
+necessário. [Preparação e conversão](../robot/sdcard/README.md).

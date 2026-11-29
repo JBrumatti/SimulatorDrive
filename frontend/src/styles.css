@@ -208,27 +208,6 @@ dd { font-size: 0.88rem; font-weight: 700; overflow-wrap: anywhere; }
 .wheel-targets { display: flex; gap: 1.2rem; }
 .wheel-targets dd { margin-top: 0.2rem; font-variant-numeric: tabular-nums; }
 
-.has-stop { padding-bottom: calc(4.65rem + env(safe-area-inset-bottom)); }
-.stop-bar {
-  position: fixed;
-  z-index: 1;
-  inset: auto 0 0;
-  display: flex;
-  justify-content: center;
-  padding: 0.55rem 1rem calc(0.55rem + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  background: var(--paper);
-}
-.stop-button {
-  width: min(100%, 13rem);
-  min-height: 3rem;
-  color: var(--paper);
-  background: var(--red);
-  font-size: 1rem;
-  letter-spacing: 0.05em;
-}
-.stop-button:hover { background: var(--red-hover); }
-.stop-button:focus-visible { outline-color: currentColor; outline-offset: -5px; }
 
 .traffic-alert {
   position: absolute;
@@ -314,8 +293,6 @@ body:has(.is-fullscreen) { overflow: hidden; }
 .is-fullscreen .primary { color: var(--ink); background: var(--paper); }
 .is-fullscreen .primary:hover:enabled { background: #e6e6e6; }
 .is-fullscreen .tilt-details { display: none; }
-.is-fullscreen .stop-bar { position: static; flex: none; padding: 0; border: 0; background: transparent; pointer-events: auto; }
-.is-fullscreen .stop-button { width: auto; min-width: 6rem; min-height: 3.5rem; }
 
 @media (orientation: portrait) {
   .is-fullscreen:has(.rotate-hint) {
@@ -353,3 +330,76 @@ body:has(.is-fullscreen) { overflow: hidden; }
   .is-fullscreen .tilt-setup { flex-wrap: wrap; gap: 0.45rem; }
   .is-fullscreen .tilt-actions { gap: 0.45rem; }
 }
+
+
+/* Held pedals: prevent browser gestures while leaving the rest of the view scrollable. */
+.pedal-dashboard { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 0.65rem; }
+.pedal-command { font-size: 1.3rem; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pedal-command span { font-size: 0.7rem; font-weight: 400; }
+.pedal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 0.65rem; }
+.pedal { display: flex; align-items: center; justify-content: center; gap: 0.7rem; min-height: 4.5rem; padding: 0.65rem 1rem; border: 2px solid currentColor; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-weight: 800; }
+.pedal-accelerator { background: #cde9d3; color: #123d20; }
+.pedal-brake { background: #f8d2c6; color: #632011; }
+.pedal[aria-pressed="true"] { box-shadow: inset 0 0 0 3px currentColor; transform: translateY(2px); }
+.pedal-grooves { width: 1.1rem; height: 1.9rem; border-radius: 0.2rem; background: repeating-linear-gradient(0deg, currentColor 0 2px, transparent 2px 6px); opacity: 0.6; }
+.is-fullscreen .pedal-dashboard { margin-block: 0.35rem; }
+.is-fullscreen .pedal { min-height: 3.5rem; }
+.is-fullscreen .pedal-command { font-size: 1.1rem; }
+@media (orientation: landscape) {
+  .is-fullscreen .video-view-footer:has(.tilt-panel) { --accelerator-width: clamp(9rem, 23vw, 13rem); }
+  .is-fullscreen .video-controls:has(.tilt-panel) {
+    width: min(38rem, calc(100% - var(--accelerator-width) - 1rem));
+  }
+  .is-fullscreen .pedal-row { grid-template-columns: minmax(0, 13rem); }
+  .is-fullscreen .pedal-accelerator {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: var(--accelerator-width);
+    min-height: 4.5rem;
+    pointer-events: auto;
+  }
+}
+@media (max-height: 450px) and (orientation: landscape) {
+  .is-fullscreen .tilt-setup .hint { max-width: 30rem; font-size: 0.75rem; }
+  .is-fullscreen .tilt-setup { gap: 0.5rem; }
+  .is-fullscreen .tilt-state { font-size: 0.8rem; }
+  .is-fullscreen .pedal-row { gap: 0.6rem; }
+}
+
+.pedal-direction { font-size: 0.85rem; font-weight: 700; }
+
+.wheel-position { display: flex; align-items: center; gap: 0.55rem; margin-top: 0.4rem; font-size: 0.8rem; }
+.wheel-position output { font-variant-numeric: tabular-nums; min-width: 2.7rem; }
+.wheel-mark { display: inline-block; font-size: 1.4rem; line-height: 1; }
+
+.proximity-panel { position: absolute; z-index: 1; top: 0.65rem; right: 0.65rem; width: clamp(6.75rem, 17vw, 9rem); margin: 0; padding: 0.4rem; border: 1px solid #ccc; border-radius: 0.5rem; color: #111; background: #fffffff2; pointer-events: none; }
+.proximity-panel svg { display: block; width: 100%; height: auto; }
+.sensor-segment { fill: #fff; stroke: #dc202d; stroke-width: 2.3; stroke-linejoin: round; }
+.sensor-segment.is-filled { fill: #dc202d; }
+.thymio-outline { fill: #fff; stroke: #111; stroke-width: 3; stroke-linejoin: round; }
+.thymio-front-mark { fill: none; stroke: #111; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.proximity-panel.is-stale .sensor-segment { fill: #eee; stroke: #999; }
+.is-fullscreen .proximity-panel { top: calc(var(--view-top) + 3.25rem); right: var(--view-right); }
+@media (max-height: 420px) and (orientation: landscape) {
+  .is-fullscreen .proximity-panel { width: 6.9rem; }
+}
+
+.obstacle-alert { z-index: 2; display: grid; gap: 0.2rem; }
+.obstacle-alert span { font-size: 0.85em; }
+
+.turn-signal-controls { --turn-signal-color: #ffbf00; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; pointer-events: auto; }
+.turn-signal-controls button { display: grid; place-items: center; min-width: 0; min-height: 2.75rem; padding: 0.15rem; color: #111; background: #eee; }
+.turn-signal-controls button[aria-pressed="true"] { color: #111; background: var(--turn-signal-color); }
+.turn-signal-controls .turn-signal-icon { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.turn-signal-controls button[data-blinking="true"] { animation: turn-signal-button-blink 1s steps(1, end) infinite; }
+.signal-pending { margin: 0.25rem 0 0; font-size: 0.65rem; text-align: center; }
+@keyframes turn-signal-button-blink {
+  0%, 100% { background-color: var(--turn-signal-color); }
+  50% { background-color: #eee; }
+}
+
+.horn-button { display: flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; padding: 0.4rem 0.65rem; color: #111; background: #eee; font-weight: 700; }
+.horn-button[aria-pressed="true"] { background: #ffbf00; }
+.horn-button svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.horn-feedback { margin-top: 0.35rem; font-size: 0.75rem; }

@@ -9,6 +9,8 @@ CLIENT_ROLES = {
     "arm": ("driver",),
     "drive": ("driver",),
     "stop": ("driver",),
+    "turn-signal": ("driver",),
+    "horn": ("driver",),
     "camera-status": ("camera",),
     "stop-detection": ("camera",),
     "video-status": ("driver",),

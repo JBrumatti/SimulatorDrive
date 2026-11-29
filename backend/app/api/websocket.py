@@ -15,7 +15,7 @@ from .protocol import (
 
 router = APIRouter()
 logger = logging.getLogger("uvicorn.error").getChild("motion")
-INPUT_STOP_CAUSES = ("orientation-changed", "reading-expired", "page-hidden")
+INPUT_STOP_CAUSES = ("orientation-changed", "reading-expired", "page-hidden", "focus-lost")
 
 
 async def send_messages(
@@ -25,7 +25,13 @@ async def send_messages(
 ) -> None:
     try:
         while True:
-            await websocket.send_json(await participant.get())
+            message = await participant.get()
+            if message.get("type") == "sensors":
+                message = dict(message)
+                queued_at = message.pop("_queuedAt", monotonic())
+                if message.get("ageMs") is not None:
+                    message["ageMs"] += max(0, (monotonic() - queued_at) * 1000)
+            await websocket.send_json(message)
     except WebSocketDisconnect:
         cancel_scope.cancel()
 
@@ -40,7 +46,23 @@ def handle_control(
     *, secure: bool, session_id: str,
 ) -> str | None:
     kind = message["type"]
-    if kind == "arm" and message.get("control") == "tilt":
+    if kind == "horn":
+        if type(message.get("active")) is not bool:
+            return "invalid-message"
+        if not secure:
+            participant.put_nowait({"type": "error", "code": "https-required", "recoverable": True,
+                                    "command": kind})
+            return None
+        accepted = session.set_horn(message["active"])
+    elif kind == "turn-signal":
+        if message.get("side") not in ("off", "left", "right", "both"):
+            return "invalid-message"
+        if not secure:
+            participant.put_nowait({"type": "error", "code": "https-required", "recoverable": True,
+                                    "command": kind})
+            return None
+        accepted = session.set_turn_signal(message["side"])
+    elif kind == "arm" and message.get("control") in ("tilt", "pedals"):
         if not secure:
             participant.put_nowait({
                 "type": "error", "code": "https-required", "recoverable": True, "command": "arm",
@@ -60,7 +82,7 @@ def handle_control(
         if accepted:
             if message["reason"] == "input-unavailable":
                 cause = message.get("inputCause")
-                logger.info("Paragem por falta de inclinação: sessao=%s causa=%s",
+                logger.info("Paragem por entrada indisponível: sessao=%s causa=%s",
                             session_id, cause if cause in INPUT_STOP_CAUSES else "unknown")
             return None
     else:
@@ -90,7 +112,7 @@ async def receive_messages(
         kind = message["type"]
         if role not in CLIENT_ROLES.get(kind, ()):
             return "forbidden-message"
-        if kind in ("arm", "drive", "stop"):
+        if kind in ("arm", "drive", "stop", "turn-signal", "horn"):
             error = handle_control(
                 message, session, participant,
                 secure=websocket.url.scheme == "wss", session_id=session_id,

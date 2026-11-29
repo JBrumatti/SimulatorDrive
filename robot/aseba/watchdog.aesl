@@ -5,6 +5,11 @@
   <event name="sd_stop" size="3"/>
   <event name="sd_probe" size="3"/>
   <event name="sd_ack" size="8"/>
+  <event name="sd_sensors" size="10"/>
+  <event name="sd_signal" size="4"/>
+  <event name="sd_signal_ack" size="4"/>
+  <event name="sd_horn" size="4"/>
+  <event name="sd_horn_ack" size="5"/>
   <node name="thymio-II"><![CDATA[
 var epoch = 0
 var last_epoch = 0
@@ -12,16 +17,159 @@ var last_seq = -1
 var ticks = 0
 var channel_high = 0
 var channel_low = 0
+var sensor_ticks = 0
+var sensor_seq = 0
+var signal_side = 0
+var signal_seq = -1
+var signal_ticks = 0
+var signal_blink_ticks = 0
+var signal_lit = 0
+var signal_blocked = 0
+var prox_leds[8]
+var led_i
+var hazard_lights = 0
+var signal_brightness = 0
+var horn_seq = -1
+var horn_active = 0
+var horn_ticks = 0
+var horn_blocked = 0
+var horn_error = 0
 
 motor.left.target = 0
 motor.right.target = 0
 timer.period[0] = 10
+call sound.play(-1)
+
+sub clear_aux_lights
+  call leds.circle(0, 0, 0, 0, 0, 0, 0, 0)
+  call leds.top(0, 0, 0)
+  call leds.bottom.left(0, 0, 0)
+  call leds.bottom.right(0, 0, 0)
+  call leds.prox.v(0, 0)
+  call leds.buttons(0, 0, 0, 0)
+  call leds.rc(0)
+  call leds.temperature(0, 0)
+  call leds.sound(0)
+
+sub render_lights
+  prox_leds[0] = prox.horizontal[0] / 160
+  prox_leds[1] = prox.horizontal[1] / 160
+  prox_leds[2] = prox.horizontal[2] / 160
+  prox_leds[3] = prox.horizontal[2] / 160
+  prox_leds[4] = prox.horizontal[3] / 160
+  prox_leds[5] = prox.horizontal[4] / 160
+  prox_leds[6] = prox.horizontal[5] / 160
+  prox_leds[7] = prox.horizontal[6] / 160
+  for led_i in 0:7 do
+    if prox_leds[led_i] > 32 then
+      prox_leds[led_i] = 32
+    end
+  end
+  if signal_side == 3 then
+    signal_brightness = signal_lit * 32
+    for led_i in 0:7 do
+      prox_leds[led_i] = signal_brightness
+    end
+    call leds.circle(signal_brightness, signal_brightness, signal_brightness, signal_brightness, signal_brightness, signal_brightness, signal_brightness, signal_brightness)
+    call leds.top(signal_brightness, signal_brightness, signal_brightness)
+    call leds.bottom.left(signal_brightness, signal_brightness, signal_brightness)
+    call leds.bottom.right(signal_brightness, signal_brightness, signal_brightness)
+    call leds.prox.v(signal_brightness, signal_brightness)
+    call leds.buttons(signal_brightness, signal_brightness, signal_brightness, signal_brightness)
+    call leds.rc(signal_brightness)
+    call leds.temperature(signal_brightness, signal_brightness)
+    call leds.sound(signal_brightness)
+    hazard_lights = 1
+  elseif hazard_lights == 1 then
+    callsub clear_aux_lights
+    hazard_lights = 0
+  end
+  if signal_side == 1 then
+    prox_leds[0] = signal_lit * 32
+    prox_leds[1] = signal_lit * 32
+    prox_leds[6] = signal_lit * 32
+  elseif signal_side == 2 then
+    prox_leds[4] = signal_lit * 32
+    prox_leds[5] = signal_lit * 32
+    prox_leds[7] = signal_lit * 32
+  end
+  call leds.prox.h(prox_leds[0], prox_leds[1], prox_leds[2], prox_leds[3], prox_leds[4], prox_leds[5], prox_leds[6], prox_leds[7])
+
+sub stop_horn
+  call sound.play(-1)
+  horn_active = 0
+  horn_ticks = 0
+  horn_blocked = 1
 
 sub disarm
   motor.left.target = 0
   motor.right.target = 0
   epoch = 0
   ticks = 0
+  signal_side = 0
+  signal_ticks = 0
+  signal_blocked = 1
+  callsub render_lights
+  callsub stop_horn
+
+onevent sd_horn
+  if event.args[0] == channel_high and event.args[1] == channel_low and
+     event.args[2] >= 0 and event.args[3] >= 0 and event.args[3] <= 1 then
+    if horn_seq == -1 or
+       (event.args[2] > horn_seq and event.args[2] - horn_seq < 16384) or
+       (event.args[2] < horn_seq and horn_seq - event.args[2] > 16384) then
+      horn_seq = event.args[2]
+      horn_blocked = 0
+      horn_error = 0
+      if event.args[3] == 1 then
+        if sd.present > 0 then
+          call sound.play(0)
+          horn_active = 1
+        else
+          horn_active = 0
+          horn_error = 1
+        end
+      else
+        callsub stop_horn
+      end
+    end
+    if event.args[2] == horn_seq then
+      if horn_blocked == 0 and horn_active == 1 then
+        horn_ticks = 100
+      end
+      emit sd_horn_ack [channel_high, channel_low, horn_seq, horn_active, horn_error]
+    end
+  end
+
+onevent sound.finished
+  if horn_active == 1 then
+    horn_active = 0
+    horn_ticks = 0
+    horn_blocked = 1
+    emit sd_horn_ack [channel_high, channel_low, horn_seq, 0, 0]
+  end
+
+onevent sd_signal
+  if event.args[0] == channel_high and event.args[1] == channel_low and
+     event.args[2] >= 0 and event.args[3] >= 0 and event.args[3] <= 3 then
+    if signal_seq == -1 or
+       (event.args[2] > signal_seq and event.args[2] - signal_seq < 16384) or
+       (event.args[2] < signal_seq and signal_seq - event.args[2] > 16384) then
+      signal_seq = event.args[2]
+      signal_blocked = 0
+    end
+    if event.args[2] == signal_seq and
+       (signal_blocked == 0 or event.args[3] == 0) then
+      if signal_side != event.args[3] then
+        signal_side = event.args[3]
+        signal_lit = 1
+        signal_blink_ticks = 50
+      end
+      signal_ticks = 100
+      callsub render_lights
+      emit sd_signal_ack [channel_high, channel_low, signal_seq, signal_side]
+    end
+  end
 
 onevent sd_arm
   if event.args[0] == channel_high and event.args[1] == channel_low then
@@ -39,8 +187,8 @@ onevent sd_arm
 onevent sd_drive
   if event.args[0] == channel_high and event.args[1] == channel_low and
      epoch != 0 and event.args[2] == epoch and event.args[3] >= 0 then
-    if event.args[3] > last_seq and event.args[4] >= -200 and event.args[4] <= 200 and
-       event.args[5] >= -200 and event.args[5] <= 200 and
+    if event.args[3] > last_seq and event.args[4] >= -500 and event.args[4] <= 500 and
+       event.args[5] >= -500 and event.args[5] <= 500 and
        ((event.args[4] >= 0 and event.args[5] >= 0) or
         (event.args[4] <= 0 and event.args[5] <= 0)) then
       last_seq = event.args[3]
@@ -66,7 +214,44 @@ onevent sd_probe
     emit sd_ack [channel_high, channel_low, 4, event.args[2], 0, epoch, motor.left.target, motor.right.target]
   end
 
+# Horizontal proximity is sampled at 10 Hz; publish every second sample.
+onevent prox
+  callsub render_lights
+  sensor_ticks += 1
+  if sensor_ticks >= 2 then
+    sensor_ticks = 0
+    if sensor_seq >= 32767 then
+      sensor_seq = 0
+    else
+      sensor_seq += 1
+    end
+    emit sd_sensors [channel_high, channel_low, sensor_seq, prox.horizontal[0], prox.horizontal[1], prox.horizontal[2], prox.horizontal[3], prox.horizontal[4], prox.horizontal[5], prox.horizontal[6]]
+  end
+
 onevent timer0
+  if horn_ticks > 0 then
+    horn_ticks -= 1
+    if horn_ticks == 0 then
+      callsub stop_horn
+      emit sd_horn_ack [channel_high, channel_low, horn_seq, 0, 0]
+    end
+  end
+  if signal_ticks > 0 then
+    signal_ticks -= 1
+    if signal_ticks == 0 then
+      signal_side = 0
+      signal_blocked = 1
+      callsub render_lights
+    end
+  end
+  if signal_side != 0 then
+    signal_blink_ticks -= 1
+    if signal_blink_ticks <= 0 then
+      signal_lit = 1 - signal_lit
+      signal_blink_ticks = 50
+      callsub render_lights
+    end
+  end
   if epoch != 0 then
     ticks -= 1
     if ticks <= 0 then

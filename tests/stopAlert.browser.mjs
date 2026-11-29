@@ -21,7 +21,8 @@ async function join(page, session, role) {
 }
 
 async function assertControls(page) {
-  for (const name of ["STOP", "Sair do ecrã inteiro"]) {
+  assert.equal(await page.getByRole('button',{name:'STOP',exact:true}).count(),0);
+  for (const name of ["Acelerador", "Travão / Ré", "Sair do ecrã inteiro"]) {
     const button = page.getByRole("button", { name, exact: true });
     assert.ok(await button.isVisible(), `${name} tem de estar visível`);
     assert.ok(await button.evaluate((element) => {
@@ -68,9 +69,10 @@ try {
   await driver.getByText("Vídeo em direto", { exact: true }).waitFor({ timeout: 15000 });
   assert.ok(await driver.locator(".traffic-alert").evaluate((element) => {
     const alert = element.getBoundingClientRect();
-    const stop = document.querySelector(".stop-bar").getBoundingClientRect();
-    return alert.top >= 0 && alert.bottom < stop.top;
-  }), "O aviso normal tem de ficar acima da barra STOP");
+    const screen = document.querySelector(".video-screen").getBoundingClientRect();
+    return alert.top >= screen.top && alert.bottom <= screen.bottom;
+  }), "O aviso normal tem de ficar dentro do vídeo");
+  assert.equal(await driver.locator('.stop-bar').count(),0);
   await driver.screenshot({ path: `${output}/driver-normal.png` });
   await driver.setViewportSize({ width: 844, height: 390 });
   await driver.getByRole("button", { name: "Ecrã inteiro", exact: true }).click();
@@ -103,7 +105,7 @@ try {
   assert.equal(await driver.locator(".traffic-alert").count(), 0);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: "passed", nativeFullscreen: native,
-    verified: ["late-driver", "camera-driver-relay", "normal", "fullscreen", "expanded", "clear", "detector-failure", "video-preserved", "stop-accessible"], output }));
+    verified: ["late-driver", "camera-driver-relay", "normal", "fullscreen", "expanded", "clear", "detector-failure", "video-preserved", "controls-accessible-no-stop"], output }));
   await context.close();
 
   // Smoke test com o MediaPipe e o modelo reais; câmara sintética sem sinal STOP.

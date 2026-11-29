@@ -31,6 +31,10 @@ class ThymioLink:
         self.channel = (randbelow(32768), randbelow(32768))
         self.pending: tuple[tuple[int, int, int], asyncio.Future] | None = None
         self.expired_epoch: int | None = None
+        self.on_sensors = None
+        self.last_sensor_seq = None
+        self.on_signal = None
+        self.on_horn = None
         client.add_event_received_listener(self._on_event)
 
     @classmethod
@@ -73,9 +77,32 @@ class ThymioLink:
         self.check_group()
 
     def _on_event(self, node, name, data):
-        if node.id_str != self.node.id_str or name != "sd_ack" or len(data) != 8:
+        if node.id_str != self.node.id_str or not isinstance(data, (list, tuple)):
             return
-        if tuple(data[:2]) != self.channel:
+        if len(data) < 2 or tuple(data[:2]) != self.channel:
+            return
+        if name == "sd_horn_ack":
+            if (len(data) == 5 and type(data[2]) is int and 0 <= data[2] <= 32767
+                    and type(data[3]) is int and data[3] in (0, 1)
+                    and type(data[4]) is int and data[4] in (0, 1) and self.on_horn is not None):
+                self.on_horn(*data[2:])
+            return
+        if name == "sd_signal_ack":
+            if (len(data) == 4 and type(data[2]) is int and 0 <= data[2] <= 32767
+                    and type(data[3]) is int and 0 <= data[3] <= 3 and self.on_signal is not None):
+                self.on_signal(data[2], data[3])
+            return
+        if name == "sd_sensors":
+            if len(data) != 10 or any(type(value) is not int or not 0 <= value <= 32767 for value in data[2:]):
+                return
+            seq = data[2]
+            if self.last_sensor_seq is not None and not 0 < (seq - self.last_sensor_seq) % 32768 < 16384:
+                return
+            self.last_sensor_seq = seq
+            if self.on_sensors is not None:
+                self.on_sensors(list(data[3:]))
+            return
+        if name != "sd_ack" or len(data) != 8:
             return
         data = data[2:]
         if data[0] == 5:
@@ -84,6 +111,21 @@ class ThymioLink:
             future = self.pending[1]
             if not future.done():
                 future.set_result(tuple(data[3:]))
+
+    async def send_signal(self, seq: int, side: int):
+        # Robot ACK arrives via the listener; never wait for it ahead of motors.
+        error = await asyncio.wait_for(
+            self.node.send_events({"sd_signal": [*self.channel, seq, side]}), timeout=0.03,
+        )
+        if error is not None:
+            raise RuntimeError(f"Evento sd_signal recusado pelo TDM: {error}")
+
+    async def send_horn(self, seq: int, active: int):
+        error = await asyncio.wait_for(
+            self.node.send_events({"sd_horn": [*self.channel, seq, active]}), timeout=0.03,
+        )
+        if error is not None:
+            raise RuntimeError(f"Evento sd_horn recusado pelo TDM: {error}")
 
     async def probe(self, seq: int):
         # A consulta é idempotente. Uma resposta perdida com o robô

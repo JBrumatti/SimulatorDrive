@@ -6,7 +6,9 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-MAX_WHEEL_TARGET = 200
+from .robot.proximity import DEFAULT_PROXIMITY_REFERENCE
+
+MAX_WHEEL_TARGET = 500
 ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
 
@@ -14,6 +16,7 @@ ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 class Settings:
     node_id: str
     base_speed: int = 40
+    proximity_reference: int = DEFAULT_PROXIMITY_REFERENCE
 
     @classmethod
     def from_env(cls):
@@ -23,10 +26,20 @@ class Settings:
                 "O SmartDrive só suporta o Thymio Wireless. Remove SMARTDRIVE_ROBOT_MODE "
                 "e define SMARTDRIVE_TDM_NODE_ID."
             )
-        node = environ.get("SMARTDRIVE_TDM_NODE_ID", "").strip()
+        node = (values.get("SMARTDRIVE_TDM_NODE_ID") or "").strip()
         if not node:
             raise ValueError("Define SMARTDRIVE_TDM_NODE_ID com o ID do Thymio Wireless no TDM.")
-        speed = int(environ.get("SMARTDRIVE_THYMIO_BASE_SPEED", "40"))
+        speed_error = f"SMARTDRIVE_THYMIO_BASE_SPEED deve ser um inteiro entre 40 e {MAX_WHEEL_TARGET}."
+        try:
+            speed = int(values.get("SMARTDRIVE_THYMIO_BASE_SPEED", "40"))
+        except (ValueError, TypeError):
+            raise ValueError(speed_error) from None
         if not 40 <= speed <= MAX_WHEEL_TARGET:
             raise ValueError(speed_error)
-        return cls(node, speed)
+        try:
+            reference = int(values.get("SMARTDRIVE_PROXIMITY_REFERENCE", str(DEFAULT_PROXIMITY_REFERENCE)))
+        except (ValueError, TypeError):
+            raise ValueError("SMARTDRIVE_PROXIMITY_REFERENCE deve ser um inteiro entre 1 e 32767.") from None
+        if not 1 <= reference <= 32767:
+            raise ValueError("SMARTDRIVE_PROXIMITY_REFERENCE deve estar entre 1 e 32767.")
+        return cls(node, speed, reference)

@@ -6,7 +6,10 @@ from collections.abc import Callable
 from uuid import uuid4
 
 from ..config import MAX_WHEEL_TARGET
+from .proximity import DEFAULT_PROXIMITY_REFERENCE, ProximityTelemetry
 from .thymio import ACK_TIMEOUT, ThymioLink, connect_tdm
+from .turn_signals import SIDES, TurnSignals
+from .horn import HornPlayback
 
 logger = logging.getLogger("uvicorn.error").getChild("thymio")
 COMMAND_ATTEMPTS = 6
@@ -15,10 +18,11 @@ STOP_ATTEMPT_TIMEOUT = 0.06
 
 
 def bench_targets(base: int, throttle: float, steering: float) -> tuple[int, int]:
-    delta = 20 * steering
-    scale = min(1, MAX_WHEEL_TARGET / (base + abs(delta)))
-    speed_factor = throttle * scale
-    return round(speed_factor * (base + delta)), round(speed_factor * (base - delta))
+    # Keep the outer wheel at the pedal target; progressively slow the inner
+    # wheel to zero. Same-sign targets preserve the robot's drive contract.
+    speed = throttle * min(base, MAX_WHEEL_TARGET)
+    turn = max(-1.0, min(1.0, steering))
+    return round(speed * (1 + min(turn, 0))), round(speed * (1 - max(turn, 0)))
 
 
 class PhysicalController:
@@ -27,10 +31,15 @@ class PhysicalController:
 
     def __init__(
         self, node_id: str, base_speed: int, changed: Callable[[], None], connect=None,
+        proximity_reference=DEFAULT_PROXIMITY_REFERENCE, sensors_changed=None,
     ):
         self.node_id = node_id
         self.base_speed = base_speed
+        self.proximity = ProximityTelemetry(proximity_reference)
+        self.sensors_changed = sensors_changed
         self.changed = changed
+        self.signals = TurnSignals(changed)
+        self.horn = HornPlayback(changed)
         self.connect = connect if connect is not None else connect_tdm
         self.phase = "unavailable"
         self.detail = "A procurar o Thymio no TDM local."
@@ -39,6 +48,7 @@ class PhysicalController:
         self.owner = None
         self.arm_id: str | None = None
         self._latest: tuple[int, int] | None = None
+        self._inflight: tuple[int, int] | None = None
         self._latest_seq = -1
         self._deadline = 0.0
         self._epoch = 0
@@ -47,16 +57,54 @@ class PhysicalController:
         self._closing = False
         self._stop_attempted = False
 
+    def sensor_snapshot(self):
+        return self.proximity.snapshot()
+
+    def _on_sensors(self, raw):
+        if not self.proximity.update(raw):
+            return
+        self._stop_for_obstacle()
+        if self.sensors_changed is not None:
+            self.sensors_changed(self.proximity.snapshot())
+
+    def _stop_for_obstacle(self) -> bool:
+        if self.phase != "armed" or self.owner is None:
+            return False
+        maximum = min(self.base_speed, MAX_WHEEL_TARGET)
+        targets = (self.targets, self._latest, self._inflight)
+        if not any(pair is not None and max(abs(value) for value in pair) >= maximum for pair in targets):
+            return False
+        sample = self.proximity.snapshot()
+        if sample["ageMs"] is None or sample["ageMs"] > sample["staleAfterMs"]:
+            return False
+        if not any(value > 50 for value in sample["percent"]):
+            return False
+        logger.info("Obstáculo detetado: paragem automática com alvo máximo configurado.")
+        return self.stop(self.owner, "obstacle-detected")
+
+    def _clear_sensors(self):
+        self.proximity.clear()
+        if self.sensors_changed is not None:
+            self.sensors_changed(self.proximity.snapshot())
+
     def status(self) -> dict:
         left, right = self.targets if self.targets is not None else (None, None)
         return {
             "mode": "thymio", "left": left, "right": right, "stopReason": self.stop_reason,
             "phase": self.phase, "detail": self.detail,
+            "turnSignal": self.signals.confirmed,
+            "turnSignalRequested": self.signals.requested,
+            "hornActive": self.horn.active, "hornRequested": self.horn.requested,
+            "hornError": self.horn.error,
         }
 
     def arm(self, session) -> bool:
         if self.phase != "idle":
             return False
+        if self.signals.owner is not None and self.signals.owner is not session:
+            self.signals.clear()
+        if self.horn.owner is not None and self.horn.owner is not session:
+            self.horn.clear()
         self.owner = session
         self.arm_id = uuid4().hex
         self._latest_seq = -1
@@ -67,6 +115,36 @@ class PhysicalController:
         self._wake.set()
         self.changed()
         return True
+
+    def set_turn_signal(self, session, side) -> bool:
+        if side not in SIDES or self.phase not in ("idle", "arming", "armed"):
+            return False
+        if self.owner is not None and self.owner is not session:
+            return False
+        if self.signals.owner is not None and self.signals.owner is not session:
+            return False
+        self.signals.request(session, side)
+        self._wake.set()
+        return True
+
+    def clear_turn_signal(self, session):
+        self.signals.clear(session)
+        self._wake.set()
+
+    def set_horn(self, session, active) -> bool:
+        if type(active) is not bool or self.phase not in ("idle", "arming", "armed"):
+            return False
+        if self.owner is not None and self.owner is not session:
+            return False
+        if self.horn.owner is not None and self.horn.owner is not session:
+            return False
+        self.horn.request(session, active)
+        self._wake.set()
+        return True
+
+    def clear_horn(self, session):
+        self.horn.clear(session)
+        self._wake.set()
 
     def drive(self, session, arm_id: str, seq: int, throttle: float, steering: float) -> bool:
         if self.phase not in ("arming", "armed") or self.owner is not session or self.arm_id != arm_id:
@@ -82,6 +160,7 @@ class PhysicalController:
         self._latest_seq = seq
         self._deadline = now + self.WATCHDOG_SECONDS
         self._latest = bench_targets(self.base_speed, throttle, steering)
+        self._stop_for_obstacle()
         self._wake.set()
         return True
 
@@ -91,6 +170,9 @@ class PhysicalController:
         self.stop(self.owner, "watchdog-timeout")
 
     def stop(self, session, reason: str) -> bool:
+        if self.owner is None or self.owner is session:
+            self.signals.clear()
+            self.horn.clear()
         if self.phase == "idle":
             self._stop_attempted = False
             self.owner = session
@@ -119,8 +201,12 @@ class PhysicalController:
         self.owner = None
         self.arm_id = None
         self._latest = None
+        self._inflight = None
 
     def close(self):
+        self.signals.unavailable()
+        self.horn.unavailable()
+        self._clear_sensors()
         if self.owner is not None:
             self.stop(self.owner, "server-shutdown")
         self._closing = True
@@ -131,6 +217,9 @@ class PhysicalController:
             try:
                 with self.connect() as client:
                     link = await ThymioLink.open(client, self.node_id)
+                    link.on_sensors = self._on_sensors
+                    link.on_signal = self.signals.acknowledge
+                    link.on_horn = self.horn.acknowledge
                     self._epoch = 0
                     if await link.probe(0) != (0, 0, 0):
                         raise RuntimeError("O programa local não confirmou alvos a zero.")
@@ -148,6 +237,9 @@ class PhysicalController:
                             except Exception:
                                 logger.debug("Paragem de encerramento sem confirmação.", exc_info=True)
             except Exception as error:
+                self.signals.unavailable()
+                self.horn.unavailable()
+                self._clear_sensors()
                 was_moving = self.owner is not None or self.phase == "unconfirmed"
                 self._clear_motion()
                 self.phase = "unconfirmed" if was_moving else "unavailable"
@@ -217,6 +309,8 @@ class PhysicalController:
         while True:
             self._wake.clear()
             link.poll()
+            self.signals.poll()
+            self.horn.poll()
             if self.phase in ("arming", "armed") and loop.time() >= self._deadline:
                 self._expire("driver")
             elif self.phase == "armed" and link.expired_epoch == self._epoch:
@@ -266,20 +360,38 @@ class PhysicalController:
                     continue
                 seq = self._seq
                 self._seq += 1
+                self._inflight = targets
                 try:
+                    if self._stop_for_obstacle():
+                        continue
                     ack = await self._confirm(link, "sd_drive", [self._epoch, seq, *targets], (2, self._epoch, seq))
                 except TimeoutError as error:
                     if self.phase == "armed":
                         self.detail = str(error)
                         self.stop(self.owner, "thymio-link-lost")
                     continue
+                finally:
+                    self._inflight = None
                 if self.phase != "armed":
                     continue
                 if ack != (self._epoch, *targets):
                     raise RuntimeError("Os alvos confirmados pelo Thymio não correspondem ao comando.")
                 if self.targets != targets:
                     self.targets = targets
-                    self.changed()
+                    if not self._stop_for_obstacle():
+                        self.changed()
+            elif self.phase in ("idle", "arming", "armed") and self.horn.due():
+                seq, active = self.horn.packet()
+                try:
+                    await link.send_horn(seq, active)
+                except (TimeoutError, RuntimeError) as error:
+                    logger.debug("Buzina sem confirmação de envio: %s", error)
+            elif self.phase in ("idle", "arming", "armed") and self.signals.due():
+                seq, side = self.signals.packet()
+                try:
+                    await link.send_signal(seq, side)
+                except (TimeoutError, RuntimeError) as error:
+                    logger.debug("Pisca sem confirmação de envio: %s", error)
             elif self.phase in ("idle", "unavailable") and loop.time() >= next_probe:
                 probe_seq = (probe_seq + 1) % 32768
                 try:

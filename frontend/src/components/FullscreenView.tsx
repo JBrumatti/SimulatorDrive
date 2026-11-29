@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Role } from "../services/protocol";
-import { EmergencyStop } from "./EmergencyStop";
 
 interface FullscreenViewProps {
   role: Role;
   title: string;
   children: ReactNode;
   controls: ReactNode;
-  onStop?: () => void;
 }
 
-export function FullscreenView({ role, title, children, controls, onStop }: FullscreenViewProps) {
+export function FullscreenView({ role, title, children, controls }: FullscreenViewProps) {
   const view = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const transitioning = useRef(false);
@@ -89,7 +87,6 @@ export function FullscreenView({ role, title, children, controls, onStop }: Full
       {role === "driver" && <p className="rotate-hint">Roda o telemóvel para a horizontal.</p>}
       <footer className="video-view-footer">
         <div className="video-controls">{controls}</div>
-        {onStop && <EmergencyStop onStop={onStop} />}
       </footer>
     </section>
   );
