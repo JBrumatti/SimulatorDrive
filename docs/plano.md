@@ -28,12 +28,12 @@ Identificar o nó pelo TDM e ensaiar o adaptador em `robot/thymio.py` e o tempor
 
 ## 5. Alertas de trânsito
 
-A Camera já analisa localmente o vídeo com MediaPipe e EfficientDet-Lite0 INT8. Duas deteções consecutivas da classe `stop sign` com pontuação mínima de 0,60 ativam o aviso na Camera e no Driver; duas análises negativas limpam-no. O backend conserva o estado por sessão e encaminha-o pelo WebSocket. O aviso funciona em ecrã inteiro e é informativo. [Protocolo da deteção](protocolo.md#deteção-de-sinais-stop).
+A Camera usa MediaPipe e EfficientDet-Lite0 INT8 para reconhecer as classes padrão STOP e semáforo, com limiar 0,40. O semáforo produz apenas o aviso de presença, sem identificar cores. As heurísticas de placa portuguesa e riscas foram retiradas; a deteção de passadeiras depende de um modelo treinado com essa classe, ausente no modelo atual. Os avisos são sobreposições no canto superior esquerdo, sem alterar o layout ou deslocar os pedais. O backend limpa resultados sem atualização durante dois segundos. [Funcionamento](reconhecimento.md).
 
-Validar o sinal impresso e o desempenho nos telemóveis antes de ampliar a deteção a semáforos e passadeiras. O envio de JPEGs para uma futura análise no backend continua previsto.
+A eficácia com os sinais e os telemóveis reais ainda precisa de observação.
 
 **Concluído quando** o Driver recebe o alerta na pista, a análise não interrompe o vídeo e o ensaio regista deteções e falsos alertas.
 
 ## 6. Ensaio e demonstração
 
-Medir controlo, vídeo e paragem automática com o equipamento final. Executar o [plano de validação](validacao.md) e guardar os resultados com o modelo dos telemóveis, condições de rede e resolução de vídeo.
+Observar controlo, vídeo e avisos com o equipamento final. A pasta de testes automatizados, as dependências exclusivas e o plano de testes foram retirados a pedido do utilizador. O build continua disponível para gerar a aplicação.

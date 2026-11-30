@@ -24,10 +24,11 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 | `horn` | Driver → servidor | `active` booleano; requer HTTPS, Driver e robô disponível. Pede reprodução de P0.wav no microSD ou paragem do áudio, sem armar ou renovar motores. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
 | `stop-detection` | Camera → servidor | `captureId`, `active` e `score`. Reporta a deteção local confirmada de um sinal STOP. Apenas a Camera pode enviar este tipo. |
+| `traffic-detection` | Camera → servidor | `captureId`, `seq`, `stop`, `trafficLight` e `crossing`. Estado confirmado de STOP e semáforo; `crossing` reservado/inativo, com renovação periódica. |
 | `video-status` | Driver → servidor | `pairId` e `state` (`playing`, `stalled`, `blocked` ou `failed`). Alimenta o painel local com o estado observado no Driver. O servidor ignora relatórios de uma negociação anterior. |
 | `motion-sample` | Driver → servidor | `seq` crescente e `rotationRate` com `alpha`, `beta` e `gamma` em graus por segundo. Telemetria disponível com o Driver sozinho. |
 | `motion-ack` | Servidor → Driver | `seq` da amostra confirmada e `received` com o total aceite nessa ligação. |
-| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId`, `captureId`, `stopAlert` e `robot` com `mode: "thymio"`, `left`, `right`, `stopReason`, `phase` e `detail`. Os alvos são inteiros assinados ou `null` quando não estão confirmados. Só o Driver autorizado recebe `armId`. |
+| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId`, `captureId`, `stopAlert`, `trafficLightAlert`, `crossingAlert` e `robot` com `mode: "thymio"`, `left`, `right`, `stopReason`, `phase` e `detail`. Os alvos são inteiros assinados ou `null` quando não estão confirmados. Só o Driver autorizado recebe `armId`. |
 | `error` | Servidor → cliente | `code` como `role-in-use`, `invalid-message` ou `forbidden-message`. Uma recusa recuperável de comando inclui `recoverable: true` e o nome do `command`. |
 
 No teste do giroscópio, o Driver envia apenas amostras novas a até 10 Hz. Cada eixo é um número finito ou `null` e pelo menos um eixo tem valor numérico. A primeira amostra tem confirmação imediata. Depois, o servidor confirma a amostra mais recente no momento de cada atualização, com pelo menos um segundo entre confirmações. O servidor fecha com `1008` após `invalid-message` para um frame inválido ou `forbidden-message` para um tipo ou papel sem autorização.
@@ -88,18 +89,20 @@ no Thymio continuam necessários.
 
 ### Deteção de sinais STOP
 
-A Camera analisa localmente até cinco fotogramas por segundo com MediaPipe Tasks Vision 0.10.21 e EfficientDet-Lite0 INT8 versão 1. Confirma apenas a classe `stop sign` com pontuação de pelo menos 0,60 em dois fotogramas distintos consecutivos. Duas análises consecutivas sem deteção válida limpam o aviso. O modelo e o runtime são carregados de Google Cloud Storage e jsDelivr, respetivamente.
+A Camera usa MediaPipe 0.10.21 e EfficientDet-Lite0 INT8 versão 1, até cinco análises por segundo. As classes padrão `stop sign` e `traffic light` são aceites com pontuação mínima inclusiva 0,40, confirmadas em dois fotogramas distintos e limpas após duas análises negativas. O modelo não identifica cores nem sinais de passadeira; as heurísticas anteriores foram retiradas.
 
-Ao iniciar a captura, o servidor fornece `captureId` em `status`. A Camera envia alterações confirmadas com esse identificador:
+O relatório usa o `captureId` da captura ativa e uma sequência inteira crescente:
 
 ```json
-{"type":"stop-detection","captureId":"captura-atual","active":true,"score":0.87}
-{"type":"stop-detection","captureId":"captura-atual","active":false,"score":0}
+{"type":"traffic-detection","captureId":"captura-atual","seq":7,"stop":{"active":true,"score":0.43},"trafficLight":{"score":0.51},"crossing":{"sign":false,"stripes":false}}
+{"type":"traffic-detection","captureId":"captura-atual","seq":8,"stop":{"active":false,"score":0},"trafficLight":null,"crossing":{"sign":false,"stripes":false}}
 ```
 
-`active` é booleano; `score` é finito, entre 0 e 1, e vale pelo menos 0,60 quando ativo e zero quando inativo. Um relatório de uma captura anterior ou inativa é ignorado. Tipos, papéis ou valores inválidos seguem a política de erros do WebSocket. Relatórios sem alteração do estado ativo não geram novas publicações.
+`stop.active` é booleano. A pontuação STOP vale zero quando inativo e um número finito entre 0,40 e 1 quando ativo. `trafficLight` é `null` ou contém apenas `score`, finito entre 0,40 e 1. Não transporta a cor. O campo `crossing` permanece reservado para compatibilidade, mas é normalizado para dois valores falsos: não há classe de passadeira no modelo padrão.
 
-O servidor inclui `stopAlert: {"label":"stop","score":0.87}` no `status` da sessão enquanto o aviso estiver ativo, e `null` quando estiver inativo. O Driver que entre mais tarde recebe o estado atual. Desligar a captura ou a Camera limpa o alerta e invalida o `captureId`. O frontend também limpa o aviso ao falhar o detetor ou ao sair da sessão. A deteção é informativa e não emite comandos de motor nem altera a autorização de marcha.
+Só a Camera pode enviar relatórios. Captura antiga/inativa e sequência repetida são ignoradas. Os relatórios renovam-se pelo menos a cada 500 ms enquanto há fotogramas. Dois segundos sem atualização, paragem da captura ou saída da Camera limpam o estado. O relatório antigo `stop-detection` também aceita STOP a partir de 0,40 para compatibilidade.
+
+O `status` inclui `stopAlert: {"label":"stop","score":0.43}` e `trafficLightAlert: {"score":0.51}` enquanto ativos. Os campos ficam a `null` quando inativos; `crossingAlert` fica a `null` no modelo padrão. A entrada tardia do Driver recebe o estado atual. Os cartões aparecem em sobreposição no canto superior esquerdo sem alterar o tamanho do vídeo nem os controlos. Não emitem comandos de motor. [Pontos de chamada](reconhecimento.md).
 
 ### Negociação do vídeo
 

@@ -135,17 +135,17 @@ export function DriverMode({ acknowledgment, sendSample, tilt, sensors, video, v
                 || (status.armId !== undefined && (status.robot.phase === "armed" || status.robot.phase === "arming")))} />}>
             <VideoPanel video={video} cameraConnected={status.cameraConnected}
               cameraStreaming={status.cameraStreaming} videoFailure={videoFailure} reportPlayback={reportPlayback} />
-            <ProximityPanel sensors={sensors} connected={status.robot.phase !== "unavailable" && status.robot.phase !== "unconfirmed"}
+            <aside className="driver-overlays" aria-label="Avisos e sensores">
+              <AlertOverlay
+                stop={status.cameraConnected && status.cameraStreaming && status.stopAlert !== null}
+                trafficLight={status.cameraConnected && status.cameraStreaming ? status.trafficLightAlert : null}
+                obstacle={status.robot.stopReason === "obstacle-detected"} />
+              <ProximityPanel sensors={sensors} connected={status.robot.phase !== "unavailable" && status.robot.phase !== "unconfirmed"}
               signal={status.robot.turnSignal ?? "off"} requestedSignal={status.robot.turnSignalRequested ?? "off"}
               signalEnabled={status.robot.turnSignal !== undefined && (status.robot.phase === "idle"
                 || (status.armId !== undefined && (status.robot.phase === "armed" || status.robot.phase === "arming")))}
-              signalError={signalError} onSignal={setTurnSignal} />
-            {status.robot.stopReason === "obstacle-detected"
-              ? <div className="traffic-alert obstacle-alert" role="alert">
-                  <strong>Obstáculo detetado!!!!</strong>
-                  <span>Paragem automática</span>
-                </div>
-              : <AlertOverlay active={status.cameraConnected && status.cameraStreaming && status.stopAlert !== null} />}
+                signalError={signalError} onSignal={setTurnSignal} />
+            </aside>
           </FullscreenView>
           <details className="gyro-diagnostic">
             <summary>Diagnóstico do giroscópio</summary>

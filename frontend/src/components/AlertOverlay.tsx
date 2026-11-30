@@ -1,9 +1,25 @@
-export function AlertOverlay({ active }: { active: boolean }) {
-  if (!active) return null;
+import type { TrafficLightAlert } from "../services/protocol";
+
+export function AlertOverlay({ stop, trafficLight, obstacle }: {
+  stop: boolean; trafficLight: TrafficLightAlert | null; obstacle: boolean;
+}) {
+  if (!stop && !trafficLight && !obstacle) return null;
   return (
-    <div className="traffic-alert" role="alert">
-      <span className="traffic-alert-sign" aria-hidden="true">STOP</span>
-      <span>Sinal STOP detetado</span>
-    </div>
+    <section className="traffic-alerts" aria-label="Avisos de trânsito" aria-live="polite" aria-atomic="true">
+      {obstacle && <div className="traffic-alert obstacle-alert" role="alert">
+        <span className="traffic-alert-symbol" aria-hidden="true">!</span>
+        <span><strong>Obstáculo detetado!!!!</strong><small>Paragem automática</small></span>
+      </div>}
+      {stop && <div className="traffic-alert stop-alert" role="alert">
+        <span className="traffic-alert-sign" aria-hidden="true">STOP</span>
+        <span>Sinal STOP detetado</span>
+      </div>}
+      {trafficLight && <div className="traffic-alert light-alert" role="alert">
+        <span className="traffic-light-icon" aria-hidden="true">
+          {[0, 1, 2].map((lamp) => <i key={lamp} className="lamp" />)}
+        </span>
+        <span>Semáforo detetado</span>
+      </div>}
+    </section>
   );
 }

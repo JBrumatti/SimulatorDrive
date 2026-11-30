@@ -1,4 +1,5 @@
-from asyncio import Queue, QueueEmpty
+import logging
+from asyncio import Queue, QueueEmpty, TimerHandle, get_running_loop
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import monotonic
@@ -7,6 +8,8 @@ from uuid import uuid4
 from ..api.protocol import session_status
 from ..robot.controller import PhysicalController
 from ..video.preview import PreviewRelay
+
+vision_logger = logging.getLogger("uvicorn.error").getChild("vision")
 
 
 def enqueue_latest_sensors(participant, message):
@@ -32,29 +35,91 @@ class Session:
     camera_streaming: bool = False
     capture_id: str | None = None
     stop_alert: dict[str, object] | None = None
+    traffic_light_alert: dict[str, object] | None = None
+    crossing_alert: dict[str, object] | None = None
+    vision_seq: int = -1
+    _vision_expiry: TimerHandle | None = field(default=None, repr=False)
     driver_video: str | None = None
     driver_motion: dict[str, object] | None = None
     last_drive_at: int | None = None
 
     monitor_changed: Callable[[], None] = field(default=lambda: None, repr=False)
+    session_id: str = ""
+    _vision_log_state: tuple | None = field(default=None, repr=False)
+
+    def _log_traffic_detection(self, reason: str) -> None:
+        crossing = self.crossing_alert or {}
+        state = (self.stop_alert is not None,
+                 self.traffic_light_alert is not None,
+                 bool(crossing.get("sign")), bool(crossing.get("stripes")))
+        if state == self._vision_log_state:
+            return
+        self._vision_log_state = state
+        labels = []
+        if self.stop_alert:
+            labels.append(f"STOP (modelo={self.stop_alert['score']:.0%})")
+        if self.traffic_light_alert:
+            labels.append(f"semáforo detetado (modelo={self.traffic_light_alert['score']:.0%})")
+        if crossing:
+            sources = [label for key, label in (("sign", "sinal"), ("stripes", "riscas")) if crossing.get(key)]
+            labels.append(f"passadeira ({' + '.join(sources)})")
+        vision_logger.info("Camera: sessao=%s captura=%s seq=%d detecoes=%s motivo=%s.",
+                           self.session_id or "—", self.capture_id or "—", self.vision_seq,
+                           "; ".join(labels) if labels else "nenhuma", reason)
 
     def set_camera_streaming(self, streaming: bool) -> None:
         if self.camera_streaming == streaming:
             return
+        self.clear_traffic_alerts("nova-captura" if streaming else "captura-parada")
         self.camera_streaming = streaming
         self.capture_id = uuid4().hex if streaming else None
-        self.stop_alert = None
+        vision_logger.info("Camera: sessao=%s captura=%s estado=%s.", self.session_id or "—",
+                           self.capture_id or "—", "captura iniciada" if streaming else "captura parada")
         self.driver_video = None
         if not streaming and self.pair_id is not None:
             self.pair_id = uuid4().hex
         self.publish_status()
 
     def report_stop_detection(self, capture_id: str, active: bool, score: float) -> None:
-        if not self.camera_streaming or capture_id != self.capture_id:
+        if not self.camera_streaming or capture_id != self.capture_id or self.vision_seq >= 0:
             return
         if active == (self.stop_alert is not None):
             return
         self.stop_alert = {"label": "stop", "score": score} if active else None
+        self._log_traffic_detection("atualizacao-stop")
+        self.publish_status()
+
+    def clear_traffic_alerts(self, reason: str = "captura-terminada") -> None:
+        if self._vision_expiry is not None:
+            self._vision_expiry.cancel()
+            self._vision_expiry = None
+        self.stop_alert = self.traffic_light_alert = self.crossing_alert = None
+        if self._vision_log_state is not None:
+            self._log_traffic_detection(reason)
+        self._vision_log_state = None
+        self.vision_seq = -1
+
+    def _renew_vision(self) -> None:
+        if self._vision_expiry is not None:
+            self._vision_expiry.cancel()
+        self._vision_expiry = get_running_loop().call_later(2, self._expire_vision)
+
+    def _expire_vision(self) -> None:
+        self._vision_expiry = None
+        self.stop_alert = self.traffic_light_alert = self.crossing_alert = None
+        self._log_traffic_detection("sem-atualizacoes-2s")
+        # Keep the sequence: delayed messages must not restore an older result.
+        self.publish_status()
+
+    def report_traffic_detection(self, capture_id, seq, active, score, light, crossing) -> None:
+        if not self.camera_streaming or capture_id != self.capture_id or seq <= self.vision_seq:
+            return
+        self.vision_seq = seq
+        self._renew_vision()
+        self.stop_alert = {"label": "stop", "score": score} if active else None
+        self.traffic_light_alert = light
+        self.crossing_alert = crossing if crossing["sign"] or crossing["stripes"] else None
+        self._log_traffic_detection("atualizacao")
         self.publish_status()
 
     def relay_signal(self, role: str, message: dict[str, object]) -> None:
@@ -88,6 +153,8 @@ class Session:
             robot=self.physical.status(),
             capture_id=self.capture_id,
             stop_alert=self.stop_alert,
+            traffic_light_alert=self.traffic_light_alert,
+            crossing_alert=self.crossing_alert,
         )
         arm_id = self.physical.arm_id if self.physical.owner is self else None
         for role, participant in self.participants.items():
@@ -148,7 +215,7 @@ class SessionManager:
     def join(self, session_id: str, role: str) -> Session | None:
         session = self._sessions.get(session_id)
         if session is None:
-            session = Session(physical=self.physical, monitor_changed=self.monitor_changed)
+            session = Session(physical=self.physical, monitor_changed=self.monitor_changed, session_id=session_id)
             self._sessions[session_id] = session
         if role in session.participants:
             return None
@@ -175,9 +242,11 @@ class SessionManager:
         session.pair_id = None
         session.driver_video = None
         if role == "camera":
+            session.clear_traffic_alerts("camera-desligada")
+            vision_logger.info("Camera: sessao=%s captura=%s estado=camera desligada.",
+                               session_id, session.capture_id or "—")
             session.camera_streaming = False
             session.capture_id = None
-            session.stop_alert = None
         else:
             session.driver_motion = None
             session.last_drive_at = None

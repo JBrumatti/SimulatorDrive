@@ -10,7 +10,7 @@ from ..video.preview import PreviewRelay
 from ..video.signaling import parse_signal
 from .protocol import (
     CLIENT_ROLES, ROLES, SESSION_ID_PATTERN, VIDEO_STATES, decode_client_message, parse_drive, parse_motion_sample,
-    parse_stop_detection,
+    parse_stop_detection, parse_traffic_detection,
 )
 
 router = APIRouter()
@@ -133,6 +133,12 @@ async def receive_messages(
             if detection is None:
                 return "invalid-message"
             session.report_stop_detection(*detection)
+            continue
+        if kind == "traffic-detection":
+            detection = parse_traffic_detection(message)
+            if detection is None:
+                return "invalid-message"
+            session.report_traffic_detection(*detection)
             continue
         if kind.startswith("preview-"):
             if preview is not None:

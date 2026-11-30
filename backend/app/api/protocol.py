@@ -13,6 +13,7 @@ CLIENT_ROLES = {
     "horn": ("driver",),
     "camera-status": ("camera",),
     "stop-detection": ("camera",),
+    "traffic-detection": ("camera",),
     "video-status": ("driver",),
     "offer": ("camera",),
     "answer": ("driver",),
@@ -90,9 +91,34 @@ def parse_stop_detection(message: dict) -> tuple[str, bool, float] | None:
             return None
     except OverflowError:
         return None
-    if (active and score < 0.6) or (not active and score != 0):
+    if (active and score < 0.4) or (not active and score != 0):
         return None
     return capture_id, active, float(score)
+
+
+def parse_traffic_detection(message: dict) -> tuple | None:
+    stop = message.get("stop")
+    if not isinstance(stop, dict):
+        return None
+    parsed_stop = parse_stop_detection({"captureId": message.get("captureId"),
+                                        "active": stop.get("active"), "score": stop.get("score")})
+    seq = message.get("seq")
+    if parsed_stop is None or type(seq) is not int or not 0 <= seq <= 9007199254740991:
+        return None
+    light = message.get("trafficLight")
+    if light is not None:
+        if not isinstance(light, dict):
+            return None
+        score = light.get("score")
+        if type(score) not in (int, float) or not 0.4 <= score <= 1:
+            return None
+        light = {"score": float(score)}
+    crossing = message.get("crossing")
+    if not isinstance(crossing, dict) or any(type(crossing.get(key)) is not bool for key in ("sign", "stripes")):
+        return None
+    capture_id, active, score = parsed_stop
+    # Reserved for a future model with a genuine crossing-sign class.
+    return capture_id, seq, active, score, light, {"sign": False, "stripes": False}
 
 
 def session_status(
@@ -104,6 +130,8 @@ def session_status(
     robot: dict,
     capture_id: str | None,
     stop_alert: dict | None,
+    traffic_light_alert: dict | None = None,
+    crossing_alert: dict | None = None,
 ) -> dict[str, object]:
     return {
         "type": "status",
@@ -114,4 +142,6 @@ def session_status(
         "robot": robot,
         "captureId": capture_id,
         "stopAlert": stop_alert,
+        "trafficLightAlert": traffic_light_alert,
+        "crossingAlert": crossing_alert,
     }

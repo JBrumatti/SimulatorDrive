@@ -1,4 +1,4 @@
-import type { StopDetection } from "./stopDetection";
+import type { TrafficDetection } from "./trafficVision";
 
 export const SESSION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const ROLE_LABELS = { driver: "Driver", camera: "Camera" } as const;
@@ -10,7 +10,9 @@ export interface StopAlert {
   score: number;
 }
 
-export type ReportStopDetection = (captureId: string, detection: StopDetection) => void;
+export type ReportTrafficDetection = (captureId: string, detection: TrafficDetection) => void;
+export interface TrafficLightAlert { score: number }
+export interface CrossingAlert { sign: boolean; stripes: boolean }
 
 export interface SessionStatus {
   type: "status";
@@ -20,6 +22,8 @@ export interface SessionStatus {
   pairId: string | null;
   captureId: string | null;
   stopAlert: StopAlert | null;
+  trafficLightAlert: TrafficLightAlert | null;
+  crossingAlert: CrossingAlert | null;
   armId?: string;
   robot: {
     mode: "thymio";
@@ -109,6 +113,8 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && (typeof message.pairId === "string" || message.pairId === null)
     && (message.captureId == null || typeof message.captureId === "string")
     && (message.stopAlert == null || isStopAlert(message.stopAlert))
+    && (message.trafficLightAlert == null || isTrafficLightAlert(message.trafficLightAlert))
+    && (message.crossingAlert == null || isCrossingAlert(message.crossingAlert))
     && (message.armId === undefined || typeof message.armId === "string")
     && isRecord(robot)
     && robot.mode === "thymio"
@@ -128,7 +134,16 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
 function isStopAlert(value: unknown): value is StopAlert {
   return isRecord(value) && value.label === "stop"
     && typeof value.score === "number" && Number.isFinite(value.score)
-    && value.score >= 0.6 && value.score <= 1;
+    && value.score >= 0.4 && value.score <= 1;
+}
+
+function isTrafficLightAlert(value: unknown): value is TrafficLightAlert {
+  return isRecord(value)
+    && typeof value.score === "number" && Number.isFinite(value.score) && value.score >= 0.4 && value.score <= 1;
+}
+
+function isCrossingAlert(value: unknown): value is CrossingAlert {
+  return isRecord(value) && typeof value.sign === "boolean" && typeof value.stripes === "boolean";
 }
 
 function isSensors(message: Record<string, unknown>): message is SensorsMessage & Record<string, unknown> {
@@ -167,7 +182,8 @@ export function parseServerMessage(data: string): SessionStatus | SessionError |
     const message: unknown = JSON.parse(data);
     if (!isRecord(message)) return null;
     if (isSensors(message)) return message;
-    if (isStatus(message)) return { ...message, captureId: message.captureId ?? null, stopAlert: message.stopAlert ?? null };
+    if (isStatus(message)) return { ...message, captureId: message.captureId ?? null, stopAlert: message.stopAlert ?? null,
+      trafficLightAlert: message.trafficLightAlert ?? null, crossingAlert: message.crossingAlert ?? null };
     if (message.type === "motion-ack"
       && typeof message.seq === "number" && Number.isSafeInteger(message.seq) && message.seq >= 0
       && typeof message.received === "number" && Number.isSafeInteger(message.received) && message.received >= 1) {

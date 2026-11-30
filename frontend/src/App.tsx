@@ -4,7 +4,7 @@ import { useTiltDrive } from "./hooks/useTiltDrive";
 import { CameraMode } from "./pages/CameraMode";
 import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
-import { parseServerMessage, toPreviewSignal, type ControlCommand, type MotionAck, type ReportPlayback, type ReportStopDetection, type ReceivedSensors, type Role, type RotationRate } from "./services/protocol";
+import { parseServerMessage, toPreviewSignal, type ControlCommand, type MotionAck, type ReportPlayback, type ReportTrafficDetection, type ReceivedSensors, type Role, type RotationRate } from "./services/protocol";
 import { connectSession } from "./services/websocket";
 import { createVideoPeer, type ReceivedVideo, type VideoFailure } from "./services/webrtc";
 
@@ -31,6 +31,7 @@ export function App() {
   const [signalError, setSignalError] = useState<string | null>(null);
   const [hornError, setHornError] = useState<string | null>(null);
   const nextSeq = useRef(0);
+  const visionSeq = useRef(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [connection, setConnection] = useState<Connection>({ phase: "connecting" });
   const tilt = useTiltDrive(sendControl);
@@ -41,10 +42,10 @@ export function App() {
       socket.send(JSON.stringify({ type: "video-status", pairId, state }));
     }
   }, []);
-  const reportStopDetection = useCallback<ReportStopDetection>((captureId, detection) => {
+  const reportTrafficDetection = useCallback<ReportTrafficDetection>((captureId, detection) => {
     const socket = activeSocket.current;
     if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: "stop-detection", captureId, ...detection }));
+      socket.send(JSON.stringify({ type: "traffic-detection", captureId, seq: visionSeq.current++, ...detection }));
     }
   }, []);
 
@@ -97,6 +98,7 @@ export function App() {
     setSignalError(null);
     setHornError(null);
     nextSeq.current = 0;
+    visionSeq.current = 0;
 
     const socket = connectSession(sessionId, role);
     activeSocket.current = socket;
@@ -235,7 +237,7 @@ export function App() {
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
           ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure}
-              reportStopDetection={reportStopDetection} />
+              reportTrafficDetection={reportTrafficDetection} />
           : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample}
               hornError={hornError} setHorn={(active) => {
                 setHornError(null);

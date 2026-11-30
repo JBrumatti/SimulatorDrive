@@ -130,7 +130,7 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 1. Levanta as rodas antes de armar. Abre a aplicação por HTTPS, com acesso reservado à equipa, e entra como **Driver**. Confirma **Thymio Wireless**, o estado **Desarmado** e os dois alvos a zero.
 2. Desbloqueia a rotação e segura o telemóvel de pé em paisagem, com o lado comprido na horizontal e o ecrã virado para ti. Toca em **Ativar direção**. Podes arrancar com qualquer inclinação lateral, incluindo depois de parar; não é necessário centrar o telemóvel. Sem tocar nos pedais, confirma `0 / 0`. O botão de armar foi retirado: manter qualquer dos pedais premido pede automaticamente a confirmação ao Thymio. A rampa começa após a confirmação, se o mesmo gesto continuar premido; largar antes cancela o arranque.
 3. Mantém **Acelerador** para avançar ou **Travão / Ré** para recuar a partir de alvos zero confirmados. Não existe seletor de mudanças. Se premires o pedal do sentido oposto enquanto o comando ainda está em movimento, apenas trava; para inverter é preciso largar e voltar a premir com rampa e alvos confirmados a zero. Acelerar demora 3 segundos do zero ao máximo; largar abranda do máximo até zero em 2 segundos e travar demora 0,5 segundos. Premir os dois pedais apenas trava e exige libertar ambos antes de retomar. Inclina lateralmente para virar: mais inclinação aperta a curva linearmente de 0° a 70°; aos 35° pede meia direção. A roda exterior mantém o alvo do pedal e a interior abranda até zero, sem inverter para virar. O indicador mostra o comando, não a velocidade medida. Confirma as duas orientações de paisagem. A confirmação atual refere-se a alvos de motor; a imobilização física precisa de ensaio no robô.
-4. Trava nos dois sentidos de marcha e confirma as rodas paradas e `0 / 0`. Repete os ensaios de paragem automática por obstáculo, perda de ligação e perda de entrada com as rodas levantadas. [Ensaios de bancada](validacao.md#funcionalidades-atuais).
+4. Trava nos dois sentidos de marcha e confirma as rodas paradas e `0 / 0`. Observa a paragem automática por obstáculo, perda de ligação e perda de entrada com as rodas levantadas.
 
 ## Configuração
 
@@ -204,7 +204,7 @@ dois LEDs frontais esquerdos e o traseiro esquerdo; direita os simétricos.
 Confirma que o centro não pisca, que os outros LEDs respondem à proximidade e
 que desligar o backend interrompe os piscas após cerca de 1 s. Depois verifica
 condução, travagem e paragem automática com piscas ligados. Estes ensaios físicos
-ainda não foram executados; os testes de desenvolvimento usam dados simulados.
+ainda não foram executados no equipamento real.
 
 ### Buzina com o ficheiro local
 

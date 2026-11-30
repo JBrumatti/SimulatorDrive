@@ -1,6 +1,7 @@
 .venv/
+.venv-efficientdet/
+.cache-efficientdet/
 __pycache__/
-.pytest_cache/
 *.py[cod]
 node_modules/
 dist/
@@ -9,6 +10,4 @@ dist/
 certs/
 .DS_Store
 
-/backend/tests/
-/frontend/tests/
 /docs/specs/
