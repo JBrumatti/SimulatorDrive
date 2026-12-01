@@ -139,6 +139,7 @@ export function DriverMode({ acknowledgment, sendSample, tilt, sensors, video, v
               <AlertOverlay
                 stop={status.cameraConnected && status.cameraStreaming && status.stopAlert !== null}
                 trafficLight={status.cameraConnected && status.cameraStreaming ? status.trafficLightAlert : null}
+                crossingSign={status.cameraConnected && status.cameraStreaming && status.crossingAlert?.sign === true}
                 obstacle={status.robot.stopReason === "obstacle-detected"} />
               <ProximityPanel sensors={sensors} connected={status.robot.phase !== "unavailable" && status.robot.phase !== "unconfirmed"}
               signal={status.robot.turnSignal ?? "off"} requestedSignal={status.robot.turnSignalRequested ?? "off"}

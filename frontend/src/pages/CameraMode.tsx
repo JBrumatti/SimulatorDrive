@@ -20,6 +20,7 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
   const [requesting, setRequesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [detectorState, setDetectorState] = useState<TrafficDetectorState>("loading");
+  const [crossingState, setCrossingState] = useState<TrafficDetectorState>("loading");
 
   useEffect(() => () => {
     requestGeneration.current += 1;
@@ -39,6 +40,7 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
     return startTrafficDetection(preview.current, {
       onChange: (detection) => reportTrafficDetection(captureId, detection),
       onState: setDetectorState,
+      onCrossingState: setCrossingState,
     });
   }, [stream, captureId, reportTrafficDetection]);
 
@@ -104,11 +106,14 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
           {stream ? "Desativar câmara" : requesting ? "A pedir acesso à câmara…" : "Ativar câmara"}
         </button>
         {videoFailure && <p className="error" role="alert">{VIDEO_FAILURE_MESSAGES[videoFailure]}</p>}
-        {stream && <p className={detectorState === "unavailable" ? "error" : "hint"}
-          role={detectorState === "unavailable" ? "alert" : "status"}>
-          {detectorState === "unavailable" ? "Reconhecimento de trânsito indisponível"
-            : detectorState === "loading" ? "A iniciar reconhecimento de trânsito…" : "Reconhecimento de trânsito ativo"}
-        </p>}
+        {stream && <div>
+          <p className={detectorState === "unavailable" ? "error" : "hint"}
+            role={detectorState === "unavailable" ? "alert" : "status"}>
+            {detectorState === "unavailable" ? "Reconhecimento de STOP e semáforos indisponível"
+              : detectorState === "loading" ? "A iniciar reconhecimento de trânsito…" : "Reconhecimento de trânsito ativo"}
+          </p>
+          {crossingState === "unavailable" && <p className="error" role="status">Reconhecimento de passadeira indisponível</p>}
+        </div>}
       </div>
     }>
       {stream ? (

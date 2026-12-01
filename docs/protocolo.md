@@ -24,7 +24,7 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 | `horn` | Driver → servidor | `active` booleano; requer HTTPS, Driver e robô disponível. Pede reprodução de P0.wav no microSD ou paragem do áudio, sem armar ou renovar motores. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
 | `stop-detection` | Camera → servidor | `captureId`, `active` e `score`. Reporta a deteção local confirmada de um sinal STOP. Apenas a Camera pode enviar este tipo. |
-| `traffic-detection` | Camera → servidor | `captureId`, `seq`, `stop`, `trafficLight` e `crossing`. Estado confirmado de STOP e semáforo; `crossing` reservado/inativo, com renovação periódica. |
+| `traffic-detection` | Camera → servidor | `captureId`, `seq`, `stop`, `trafficLight` e `crossing`. Estado confirmado de STOP, semáforo e sinal azul de passadeira H7, com renovação periódica. |
 | `video-status` | Driver → servidor | `pairId` e `state` (`playing`, `stalled`, `blocked` ou `failed`). Alimenta o painel local com o estado observado no Driver. O servidor ignora relatórios de uma negociação anterior. |
 | `motion-sample` | Driver → servidor | `seq` crescente e `rotationRate` com `alpha`, `beta` e `gamma` em graus por segundo. Telemetria disponível com o Driver sozinho. |
 | `motion-ack` | Servidor → Driver | `seq` da amostra confirmada e `received` com o total aceite nessa ligação. |
@@ -87,22 +87,22 @@ no Thymio continuam necessários.
 
 ## Sinalização WebRTC
 
-### Deteção de sinais STOP
+### Deteção de sinais de trânsito
 
-A Camera usa MediaPipe 0.10.21 e EfficientDet-Lite0 INT8 versão 1, até cinco análises por segundo. As classes padrão `stop sign` e `traffic light` são aceites com pontuação mínima inclusiva 0,40, confirmadas em dois fotogramas distintos e limpas após duas análises negativas. O modelo não identifica cores nem sinais de passadeira; as heurísticas anteriores foram retiradas.
+A Camera usa MediaPipe 0.10.21. O EfficientDet-Lite0 INT8 analisa STOP e semáforos até cinco vezes por segundo com limiar de 0,40. O modelo H7 analisa a placa azul até três vezes por segundo com limiar de 0,56. Cada aviso exige dois fotogramas distintos positivos e desaparece após duas análises negativas. [Reconhecimento visual](reconhecimento.md).
 
 O relatório usa o `captureId` da captura ativa e uma sequência inteira crescente:
 
 ```json
-{"type":"traffic-detection","captureId":"captura-atual","seq":7,"stop":{"active":true,"score":0.43},"trafficLight":{"score":0.51},"crossing":{"sign":false,"stripes":false}}
+{"type":"traffic-detection","captureId":"captura-atual","seq":7,"stop":{"active":true,"score":0.43},"trafficLight":{"score":0.51},"crossing":{"sign":true,"stripes":false}}
 {"type":"traffic-detection","captureId":"captura-atual","seq":8,"stop":{"active":false,"score":0},"trafficLight":null,"crossing":{"sign":false,"stripes":false}}
 ```
 
-`stop.active` é booleano. A pontuação STOP vale zero quando inativo e um número finito entre 0,40 e 1 quando ativo. `trafficLight` é `null` ou contém apenas `score`, finito entre 0,40 e 1. Não transporta a cor. O campo `crossing` permanece reservado para compatibilidade, mas é normalizado para dois valores falsos: não há classe de passadeira no modelo padrão.
+`stop.active` é booleano. A pontuação STOP vale zero quando inativo e um número finito entre 0,40 e 1 quando ativo. `trafficLight` é `null` ou contém apenas `score`, finito entre 0,40 e 1. `crossing.sign` é booleano e indica a deteção da placa H7. `crossing.stripes` é reservado e o servidor publica-o como `false`.
 
 Só a Camera pode enviar relatórios. Captura antiga/inativa e sequência repetida são ignoradas. Os relatórios renovam-se pelo menos a cada 500 ms enquanto há fotogramas. Dois segundos sem atualização, paragem da captura ou saída da Camera limpam o estado. O relatório antigo `stop-detection` também aceita STOP a partir de 0,40 para compatibilidade.
 
-O `status` inclui `stopAlert: {"label":"stop","score":0.43}` e `trafficLightAlert: {"score":0.51}` enquanto ativos. Os campos ficam a `null` quando inativos; `crossingAlert` fica a `null` no modelo padrão. A entrada tardia do Driver recebe o estado atual. Os cartões aparecem em sobreposição no canto superior esquerdo sem alterar o tamanho do vídeo nem os controlos. Não emitem comandos de motor. [Pontos de chamada](reconhecimento.md).
+O `status` inclui `stopAlert: {"label":"stop","score":0.43}`, `trafficLightAlert: {"score":0.51}` e `crossingAlert: {"sign":true,"stripes":false}` enquanto os respetivos avisos estão ativos. Cada campo fica a `null` quando inativo. A entrada tardia do Driver recebe o estado atual. Os cartões aparecem em sobreposição no canto superior esquerdo sem alterar o tamanho do vídeo nem os controlos. Os avisos são informativos. [Pontos de chamada](reconhecimento.md).
 
 ### Negociação do vídeo
 

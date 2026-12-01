@@ -2,7 +2,7 @@ export interface StopDetection { active: boolean; score: number }
 export interface TrafficDetection {
   stop: StopDetection;
   trafficLight: { score: number } | null;
-  // Reserved: the standard COCO model has no crossing-sign class.
+  // Pavement markings are reserved in the protocol.
   crossing: { sign: boolean; stripes: boolean };
 }
 

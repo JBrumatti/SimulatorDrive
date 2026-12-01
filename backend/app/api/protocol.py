@@ -117,8 +117,7 @@ def parse_traffic_detection(message: dict) -> tuple | None:
     if not isinstance(crossing, dict) or any(type(crossing.get(key)) is not bool for key in ("sign", "stripes")):
         return None
     capture_id, active, score = parsed_stop
-    # Reserved for a future model with a genuine crossing-sign class.
-    return capture_id, seq, active, score, light, {"sign": False, "stripes": False}
+    return capture_id, seq, active, score, light, {"sign": crossing["sign"], "stripes": False}
 
 
 def session_status(

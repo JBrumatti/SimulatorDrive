@@ -1,9 +1,9 @@
 import type { TrafficLightAlert } from "../services/protocol";
 
-export function AlertOverlay({ stop, trafficLight, obstacle }: {
-  stop: boolean; trafficLight: TrafficLightAlert | null; obstacle: boolean;
+export function AlertOverlay({ stop, trafficLight, crossingSign, obstacle }: {
+  stop: boolean; trafficLight: TrafficLightAlert | null; crossingSign: boolean; obstacle: boolean;
 }) {
-  if (!stop && !trafficLight && !obstacle) return null;
+  if (!stop && !trafficLight && !crossingSign && !obstacle) return null;
   return (
     <section className="traffic-alerts" aria-label="Avisos de trânsito" aria-live="polite" aria-atomic="true">
       {obstacle && <div className="traffic-alert obstacle-alert" role="alert">
@@ -20,6 +20,7 @@ export function AlertOverlay({ stop, trafficLight, obstacle }: {
         </span>
         <span>Semáforo detetado</span>
       </div>}
+      {crossingSign && <div className="traffic-alert crossing-alert" role="alert">Sinal de passadeira detetado</div>}
     </section>
   );
 }

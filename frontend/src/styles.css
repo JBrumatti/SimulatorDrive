@@ -245,6 +245,7 @@ dd { font-size: 0.88rem; font-weight: 700; overflow-wrap: anywhere; }
 .traffic-alert small { display: block; margin-top: 0.15rem; font-size: 0.85em; font-weight: 500; }
 .traffic-alert-symbol { display: grid; place-items: center; flex: none; width: 1.65rem; height: 1.65rem; border: 2px solid currentColor; border-radius: 50%; font-size: 1.2rem; }
 .light-alert { background: #243f5c; }
+.crossing-alert { background: #104c91; }
 .traffic-light-icon { display: grid; flex: none; gap: 0.15rem; padding: 0.25rem; border-radius: 0.3rem; background: #181818; }
 .lamp { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #555; }
 .traffic-alert-sign {
