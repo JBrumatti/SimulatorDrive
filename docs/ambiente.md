@@ -139,6 +139,7 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 | `SMARTDRIVE_TDM_NODE_ID` | Vazio | Usa o identificador indicado pelo TDM para ativar o controlo físico. Deixa vazio para o ensaio de vídeo. |
 | `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com o acelerador a 100%. Para os ensaios atuais, mantém entre 40 e 200: o programa Aseba rejeita alvos superiores, mesmo que o limite Python tenha sido aumentado. |
 | `SMARTDRIVE_PROXIMITY_REFERENCE` | `5000` | Leitura bruta correspondente a 100% no painel de proximidade; inteiro de 1 a 32767. |
+| `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE` | `0.12` | Fração do lado curto do fotograma usada para a zona de travagem no vermelho. [Calibração na pista](reconhecimento.md#paragem-no-vermelho). |
 | `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
 | `VITE_SMARTDRIVE_STUN_URL` | Vazio | URL STUN opcional para a compilação do frontend. |
 

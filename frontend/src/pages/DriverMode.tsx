@@ -19,7 +19,18 @@ const STOP_REASONS = new Map([
   ["sequence-limit", "Limite da sequência atingido"],
   ["server-shutdown", "Servidor encerrado"],
   ["obstacle-detected", "Obstáculo detetado — paragem automática"],
+  ["red-light", "Paragem automática por semáforo vermelho"],
 ]);
+
+function showTrafficLightHold(status: SessionStatus): string | undefined {
+  if (!status.trafficLightBlocked) return;
+  if (status.robot.stopReason === "red-light") {
+    if (status.robot.phase === "stopping") return "A confirmar a paragem";
+    if (status.robot.phase === "unconfirmed") return "Paragem sem confirmação";
+    if (status.robot.phase === "idle") return "Paragem confirmada. A aguardar verde.";
+  }
+  return "A aguardar verde no semáforo da aproximação.";
+}
 
 function PedalControls({ tilt, robot, onHorn, hornEnabled, hornError }: {
   tilt: TiltDrive; robot: SessionStatus["robot"]; onHorn: (active: boolean) => boolean;
@@ -139,6 +150,7 @@ export function DriverMode({ acknowledgment, sendSample, tilt, sensors, video, v
               <AlertOverlay
                 stop={status.cameraConnected && status.cameraStreaming && status.stopAlert !== null}
                 trafficLight={status.cameraConnected && status.cameraStreaming ? status.trafficLightAlert : null}
+                trafficLightHold={showTrafficLightHold(status)}
                 crossingSign={status.cameraConnected && status.cameraStreaming && status.crossingAlert?.sign === true}
                 obstacle={status.robot.stopReason === "obstacle-detected"} />
               <ProximityPanel sensors={sensors} connected={status.robot.phase !== "unavailable" && status.robot.phase !== "unconfirmed"}

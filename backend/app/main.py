@@ -19,7 +19,7 @@ async def lifespan(app: FastAPI):
         proximity_reference=settings.proximity_reference,
         sensors_changed=lambda message: manager.publish_sensors(message),
     )
-    manager = app.state.sessions = SessionManager(controller)
+    manager = app.state.sessions = SessionManager(controller, traffic_light_min_size=settings.traffic_light_min_size)
     if not settings.node_id:
         controller.detail = "Ensaio de vídeo sem Thymio. Marcha desativada."
         yield

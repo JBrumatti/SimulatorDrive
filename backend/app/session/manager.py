@@ -6,8 +6,10 @@ from time import monotonic
 from uuid import uuid4
 
 from ..api.protocol import session_status
+from ..config import DEFAULT_TRAFFIC_LIGHT_MIN_SIZE
 from ..robot.controller import PhysicalController
 from ..video.preview import PreviewRelay
+from ..vision.traffic_light import TrackedTrafficLight, is_in_approach_window
 
 vision_logger = logging.getLogger("uvicorn.error").getChild("vision")
 
@@ -45,12 +47,19 @@ class Session:
 
     monitor_changed: Callable[[], None] = field(default=lambda: None, repr=False)
     session_id: str = ""
+    traffic_light_min_size: float = DEFAULT_TRAFFIC_LIGHT_MIN_SIZE
     _vision_log_state: tuple | None = field(default=None, repr=False)
+    _red_light: TrackedTrafficLight | None = field(default=None, init=False, repr=False)
+
+    @property
+    def traffic_light_blocked(self) -> bool:
+        return self._red_light is not None
 
     def _log_traffic_detection(self, reason: str) -> None:
         crossing = self.crossing_alert or {}
+        light = self.traffic_light_alert
         state = (self.stop_alert is not None,
-                 self.traffic_light_alert is not None,
+                 light is not None, light.get("color") if light else None,
                  bool(crossing.get("sign")), bool(crossing.get("stripes")))
         if state == self._vision_log_state:
             return
@@ -58,8 +67,9 @@ class Session:
         labels = []
         if self.stop_alert:
             labels.append(f"STOP (modelo={self.stop_alert['score']:.0%})")
-        if self.traffic_light_alert:
-            labels.append(f"semáforo detetado (modelo={self.traffic_light_alert['score']:.0%})")
+        if light:
+            color = {"red": "vermelho", "yellow": "amarelo", "green": "verde"}.get(light.get("color"), "detetado")
+            labels.append(f"semáforo {color} (modelo={light['score']:.0%})")
         if crossing:
             sources = [label for key, label in (("sign", "sinal"), ("stripes", "riscas")) if crossing.get(key)]
             labels.append(f"passadeira ({' + '.join(sources)})")
@@ -117,10 +127,30 @@ class Session:
         self.vision_seq = seq
         self._renew_vision()
         self.stop_alert = {"label": "stop", "score": score} if active else None
-        self.traffic_light_alert = light
+        self.traffic_light_alert = {key: light[key] for key in ("score", "color") if key in light} if light else None
         self.crossing_alert = crossing if crossing["sign"] or crossing["stripes"] else None
         self._log_traffic_detection("atualizacao")
+        self._observe_traffic_light(capture_id, light)
         self.publish_status()
+
+    def _observe_traffic_light(self, capture_id: str, light: dict | None) -> None:
+        if not light or "color" not in light or not is_in_approach_window(light["box"]):
+            return
+        observed = TrackedTrafficLight(capture_id, light["trackId"], light["box"])
+        if self._red_light is not None:
+            if not self._red_light.matches(observed):
+                return
+            if light["color"] == "green":
+                self._red_light = None
+                vision_logger.info("Avanço desbloqueado por verde: sessao=%s captura=%s seq=%d semaforo=%d.",
+                                   self.session_id, capture_id, self.vision_seq, observed.track_id)
+            else:
+                self._red_light = observed
+        elif light["color"] == "red" and light["size"] >= self.traffic_light_min_size:
+            self._red_light = observed
+            vision_logger.info("Avanço bloqueado por vermelho: sessao=%s captura=%s seq=%d semaforo=%d tamanho=%.3f.",
+                               self.session_id, capture_id, self.vision_seq, observed.track_id, light["size"])
+            self.physical.stop_for_red_light(self)
 
     def relay_signal(self, role: str, message: dict[str, object]) -> None:
         if not self.camera_streaming or self.pair_id != message["pairId"]:
@@ -154,6 +184,7 @@ class Session:
             capture_id=self.capture_id,
             stop_alert=self.stop_alert,
             traffic_light_alert=self.traffic_light_alert,
+            traffic_light_blocked=self.traffic_light_blocked,
             crossing_alert=self.crossing_alert,
         )
         arm_id = self.physical.arm_id if self.physical.owner is self else None
@@ -168,9 +199,10 @@ class Session:
 class SessionManager:
     """Atualizar as sessões sem esperar por operações de rede."""
 
-    def __init__(self, physical: PhysicalController) -> None:
+    def __init__(self, physical: PhysicalController, *, traffic_light_min_size=DEFAULT_TRAFFIC_LIGHT_MIN_SIZE) -> None:
         self._sessions: dict[str, Session] = {}
         self.physical = physical
+        self.traffic_light_min_size = traffic_light_min_size
         self.monitor_changed: Callable[[], None] = lambda: None
         self.preview: PreviewRelay | None = None
 
@@ -215,7 +247,8 @@ class SessionManager:
     def join(self, session_id: str, role: str) -> Session | None:
         session = self._sessions.get(session_id)
         if session is None:
-            session = Session(physical=self.physical, monitor_changed=self.monitor_changed, session_id=session_id)
+            session = Session(physical=self.physical, monitor_changed=self.monitor_changed, session_id=session_id,
+                              traffic_light_min_size=self.traffic_light_min_size)
             self._sessions[session_id] = session
         if role in session.participants:
             return None

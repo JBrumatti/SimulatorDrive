@@ -23,6 +23,7 @@ CLIENT_ROLES = {
     "preview-failed": ("camera",),
 }
 VIDEO_STATES = ("playing", "stalled", "blocked", "failed")
+TRAFFIC_LIGHT_COLORS = ("red", "yellow", "green")
 MESSAGE_LIMITS = {
     "offer": 64 * 1024, "answer": 64 * 1024, "ice-candidate": 4 * 1024,
     "preview-offer": 64 * 1024, "preview-answer": 64 * 1024, "preview-ice-candidate": 4 * 1024,
@@ -107,17 +108,41 @@ def parse_traffic_detection(message: dict) -> tuple | None:
         return None
     light = message.get("trafficLight")
     if light is not None:
-        if not isinstance(light, dict):
+        light = parse_traffic_light(light)
+        if light is None:
             return None
-        score = light.get("score")
-        if type(score) not in (int, float) or not 0.4 <= score <= 1:
-            return None
-        light = {"score": float(score)}
     crossing = message.get("crossing")
     if not isinstance(crossing, dict) or any(type(crossing.get(key)) is not bool for key in ("sign", "stripes")):
         return None
     capture_id, active, score = parsed_stop
     return capture_id, seq, active, score, light, {"sign": crossing["sign"], "stripes": False}
+
+
+def parse_traffic_light(light: object) -> dict | None:
+    if not isinstance(light, dict):
+        return None
+    score = light.get("score")
+    if type(score) not in (int, float) or not 0.4 <= score <= 1:
+        return None
+    if not light.keys() & {"color", "box", "size", "trackId"}:
+        return {"score": float(score)}
+
+    color, box, size, track_id = (light.get(key) for key in ("color", "box", "size", "trackId"))
+    if color not in TRAFFIC_LIGHT_COLORS or not isinstance(box, dict):
+        return None
+    if type(size) not in (int, float) or not 0 < size <= 1:
+        return None
+    if type(track_id) is not int or not 1 <= track_id <= 9007199254740991:
+        return None
+    bounds = {axis: box.get(axis) for axis in ("x", "y", "width", "height")}
+    if any(type(value) not in (int, float) or not 0 <= value <= 1 for value in bounds.values()):
+        return None
+    x, y, width, height = bounds.values()
+    if not 0 < width <= size + 1e-9 or not 0 < height <= size + 1e-9:
+        return None
+    if x + width > 1 + 1e-9 or y + height > 1 + 1e-9:
+        return None
+    return {"score": float(score), "color": color, "box": bounds, "size": size, "trackId": track_id}
 
 
 def session_status(
@@ -131,6 +156,7 @@ def session_status(
     stop_alert: dict | None,
     traffic_light_alert: dict | None = None,
     crossing_alert: dict | None = None,
+    traffic_light_blocked: bool = False,
 ) -> dict[str, object]:
     return {
         "type": "status",
@@ -142,5 +168,6 @@ def session_status(
         "captureId": capture_id,
         "stopAlert": stop_alert,
         "trafficLightAlert": traffic_light_alert,
+        "trafficLightBlocked": traffic_light_blocked,
         "crossingAlert": crossing_alert,
     }
