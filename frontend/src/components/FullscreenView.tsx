@@ -75,12 +75,13 @@ export function FullscreenView({ role, title, children, controls }: FullscreenVi
   const fullscreenLabel = mode ? "Sair do ecrã inteiro" : "Ecrã inteiro";
 
   return (
-    <section ref={view} className={`video-view${mode ? " is-fullscreen" : ""}`} aria-label={title}>
+    <section ref={view} className={`video-view video-view-${role}${mode ? " is-fullscreen" : ""}`} aria-label={title}>
       <header className="video-view-header">
         <h2>{title}</h2>
-        <button ref={toggle} className="secondary fullscreen-toggle" type="button" onClick={toggleFullscreen}>
+        <button ref={toggle} className="secondary fullscreen-toggle" type="button" onClick={toggleFullscreen}
+          aria-label={fullscreenLabel} title={fullscreenLabel}>
           <span className="fullscreen-icon" aria-hidden="true" />
-          {fullscreenLabel}
+          <span className="fullscreen-label">{fullscreenLabel}</span>
         </button>
       </header>
       <div className="video-screen">{children}</div>

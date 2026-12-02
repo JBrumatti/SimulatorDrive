@@ -35,20 +35,75 @@ O Vite gera os ficheiros do frontend durante a compilação. Em execução, o Fa
 
 ## Execução no computador
 
-Liga o dongle USB emparelhado, abre o Thymio Suite e liberta o nó caso esteja ocupado no Aseba Studio. As dependências do projeto já incluem o `tdmclient`. Identifica o Thymio Wireless no TDM local.
+Liga o robô diretamente por cabo USB ou liga o dongle Wireless emparelhado, abre o Thymio Suite e liberta o nó caso esteja ocupado no Aseba Studio. As dependências do projeto já incluem o `tdmclient`. Podes consultar os IDs no TDM local.
 
 ```bash
 .venv/bin/python -m tdmclient list --tdmaddr=127.0.0.1
 ```
 
-Em PowerShell, usa `.\.venv\Scripts\python.exe -m tdmclient list --tdmaddr=127.0.0.1`. Se ainda não tens um ficheiro `.env` na raiz, copia `.env.example` para `.env`. Define `SMARTDRIVE_TDM_NODE_ID` com o identificador encontrado e arranca o backend a partir da raiz. Se a tua configuração ainda define `SMARTDRIVE_ROBOT_MODE`, retira essa variável do terminal e do `.env`. Mantém um único processo do backend e o TDM em localhost.
+Em PowerShell, usa `.\.venv\Scripts\python.exe -m tdmclient list --tdmaddr=127.0.0.1`. Se ainda não tens um ficheiro `.env` na raiz, copia `.env.example` para `.env`. Arranca o backend a partir da raiz. Se a tua configuração ainda define `SMARTDRIVE_ROBOT_MODE`, retira essa variável do terminal e do `.env`. Mantém um único processo do backend e o TDM em localhost.
 
-Se o TDM mostrar `type: 1 (Thymio II wireless)` mas o backend indicar nó incorreto
-ou timeout, compara o `id` da listagem com `SMARTDRIVE_TDM_NODE_ID` no `.env`.
-Não uses o `group id` como ID do robô. O ficheiro é lido pelo backend e o terminal
-tem prioridade; uma variável exportada com o ID antigo sobrepõe-se ao `.env`.
-Após corrigir o ID, reinicia o backend. A comparação de tipo verifica o nó
-selecionado, não o número de robôs físicos existentes.
+Em cada arranque, incluindo com o painel, aparece:
+
+```text
+Ligação ao Thymio:
+  1. Wireless (dongle USB)
+  2. Cabo USB direto
+Escolhe [1/2]:
+```
+
+Escreve `1` ou `2` e Enter. A escolha não fica gravada: volta a ser pedida no
+próximo arranque. Sem ID configurado para esse modo, o backend consulta o TDM
+e usa o único robô compatível, ou mostra uma
+lista se houver vários. A procura espera até dez segundos quando não há robô;
+com uma lista compatível estável, pode terminar antes. O ID selecionado fica fixo
+nas reconexões dessa execução. Se não encontrar nenhum ou o TDM não responder,
+mostra o motivo e permite **Voltar a procurar** no terminal, sem reiniciar o backend.
+
+Se o USB não aparecer, confirma primeiro o robô no Thymio Suite. O backend usa
+o TDM local na porta 8596; o Aseba Studio instalado separadamente não o substitui.
+`lsusb` e `/dev/serial/by-id/` ajudam a verificar se o Linux reconhece o dispositivo.
+Se o Linux o reconhece mas o TDM não o mostra, a escolha USB no backend não consegue
+criar esse nó. Mantém o Suite aberto e o robô livre de outro programa; depois
+seleciona **Voltar a procurar**. Se o TDM devolver nós recusados pelo filtro, os
+logs mostram ID, tipo e estado para diagnóstico.
+
+No `tdmclient` 0.1.x, um tipo USB omitido na mensagem pode aparecer como `-1`,
+apesar de representar o valor padrão `0` (Thymio II). O adaptador do SmartDrive
+corrige esse caso ao ler a mensagem original. Valores desconhecidos explícitos
+continuam a ser recusados; não é necessário editar a biblioteca no ambiente virtual.
+
+No Linux, o TDM do Suite também precisa de acesso de leitura e escrita ao
+dispositivo `/dev/bus/usb/…`, através de libusb. Ter acesso a `/dev/ttyACM0`
+pelo grupo `dialout` não garante esse acesso USB. A regra fornecida cobre os
+identificadores `0617:000a` e `0617:000c` e dá acesso ao grupo `plugdev`, sem
+abrir o dispositivo a todos os utilizadores. Para a instalar, a partir da raiz:
+
+```bash
+sudo install -m 0644 robot/linux/99-smartdrive-thymio-usb.rules /etc/udev/rules.d/99-smartdrive-thymio-usb.rules
+sudo udevadm control --reload-rules
+```
+
+O utilizador precisa de pertencer a `plugdev` na sessão atual (`id -nG`). Depois,
+desliga e volta a ligar o cabo USB e abre o Thymio Suite. Se uma regra local já
+existir com o mesmo nome, compara o conteúdo antes de a substituir.
+
+Para fixar os IDs, define `SMARTDRIVE_TDM_USB_NODE_ID` e/ou
+`SMARTDRIVE_TDM_WIRELESS_NODE_ID`. O antigo `SMARTDRIVE_TDM_NODE_ID` é alternativa
+apenas para Wireless; não é reutilizado ao escolher USB. Um ID explícito não é
+substituído automaticamente por outro se deixar de responder. Não uses o
+`group id` como ID. O terminal tem prioridade sobre o `.env`; reinicia após mudar
+o ID ou o modo.
+
+O tipo TDM identifica o modelo, não garante o transporte físico. Wireless aceita
+tipo 1; USB aceita tipos 0 e 1, incluindo um modelo Wireless ligado por cabo.
+Simuladores são recusados. Para ensaiar USB sem ambiguidade, liga o cabo ao robô
+e retira o dongle. O menu não muda a ligação física nem o emparelhamento.
+
+Para execução sem terminal interativo, define `SMARTDRIVE_THYMIO_CONNECTION=usb`
+ou `wireless` no ambiente ou `.env`. Também podes fixar o ID correspondente.
+Com o padrão `ask`, sem terminal, o arranque falha com instrução explícita;
+não escolhe silenciosamente. Se houver vários robôs sem terminal, o ID é obrigatório.
 
 **Linux e macOS**
 
@@ -75,34 +130,32 @@ ngrok http http://127.0.0.1:8765 --traffic-policy-file caminho-da-politica.yml
 
 Abre o URL **HTTPS** mostrado pelo ngrok nos dois telemóveis. Se a página de aviso do ngrok aparecer, toca em **Visit Site**. O túnel expõe a aplicação e a sinalização pela mesma origem. O navegador liga-se à sessão por `wss://`. Mantém o FastAPI e o ngrok ativos durante o ensaio e termina o túnel com `Ctrl+C`. [WebSockets no ngrok](https://ngrok.com/docs/using-ngrok-with/websockets).
 
-### Ensaio entre telemóveis sem Thymio
+### Arranque sem ID configurado
 
-Na branch `camera-etapa-2`, o servidor arranca sem iniciar o TDM quando o ID do nó está vazio. O Driver pode receber vídeo e fica com a marcha desativada. Na raiz do projeto, compila o frontend e arranca o FastAPI.
-
-```bash
-npm --prefix frontend run build &&
-  SMARTDRIVE_TDM_NODE_ID= .venv/bin/python -m uvicorn app.main:app --app-dir backend \
-    --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
-```
-
-Abre o túnel do ngrok para a porta 8765 e segue os passos de vídeo abaixo.
+Um ID vazio ativa a procura de um Thymio físico no modo escolhido; não inicia
+um modo de vídeo sem robô. O menu USB/Wireless não inclui simulação.
 
 ### Vídeo e ecrã inteiro
 
 1. Liga os dois telemóveis à mesma rede Wi-Fi ou hotspot para o primeiro ensaio de vídeo.
 2. Abre o URL HTTPS do ngrok num telemóvel, entra como **Camera** e escolhe um identificador como `teste-video`. Toca em **Ativar câmara** e concede acesso.
-3. No outro telemóvel, abre o mesmo URL, entra como **Driver** com o mesmo identificador e confirma **Vídeo em direto**.
+3. No outro telemóvel, abre o mesmo URL, entra como **Driver** com o mesmo identificador e confirma que recebes imagem.
 4. Em cada modo, toca em **Ecrã inteiro**. No Driver, roda o telemóvel para a horizontal se aparecer a indicação. Confirma que os pedais, os piscas e **Sair do ecrã inteiro** estão acessíveis; não há botão STOP.
 
 O vídeo WebRTC segue diretamente entre os dispositivos. Se ambos aparecem ligados mas falta vídeo, verifica as permissões da câmara e se a rede permite comunicação entre clientes. Depois, desativa e volta a ativar a câmara. A variável opcional `VITE_SMARTDRIVE_STUN_URL`, definida antes da compilação, permite indicar um servidor STUN para ajudar os dispositivos a estabelecer a ligação direta. [Detalhes do vídeo](protocolo.md#sinalização-webrtc).
 
-### Diagnóstico do giroscópio
+### Interface do Driver
 
-Entra como **Driver**, abre **Diagnóstico do giroscópio** e toca em **Ativar giroscópio**. Aceita a permissão se for pedida e roda o telemóvel. Confirma **Dados recebidos pelo PC** na interface e `Giroscopio sessao=…` no terminal do FastAPI.
+O vídeo ocupa a área principal. Sensores e piscas ficam no canto superior direito;
+os avisos surgem à esquerda sem deslocar os controlos. Em baixo, tens travão à
+esquerda, buzina ao centro e acelerador à direita. Toca em **Ativar direção** e
+aceita a permissão quando necessário. O ecrã inteiro é acessível pelo ícone no
+canto superior direito. Percentagens, ângulos, estados normais repetidos e
+diagnóstico foram retirados da vista. As falhas de ligação/controlo continuam visíveis.
 
 ## Painel do servidor
 
-Corre `npm run build` em `frontend/` para compilar a aplicação dos telemóveis e o módulo de vídeo do painel. Com `SMARTDRIVE_TDM_NODE_ID` definido no `.env`, usa o comando abaixo a partir da raiz do projeto para arrancar as duas aplicações no mesmo processo. Se outro servidor já estiver a usar a porta 8765, encerra esse processo antes de arrancar. A opção `--app-port` permite escolher outra porta para a aplicação e `--monitor-port` escolhe a do painel.
+Corre `npm run build` em `frontend/` para compilar a aplicação dos telemóveis e o módulo de vídeo do painel. Usa o comando abaixo a partir da raiz do projeto para arrancar as duas aplicações no mesmo processo e escolhe USB ou Wireless no terminal. Se outro servidor já estiver a usar a porta 8765, encerra esse processo antes de arrancar. A opção `--app-port` permite escolher outra porta para a aplicação e `--monitor-port` escolhe a do painel.
 
 ```bash
 mkdir -p certs
@@ -136,8 +189,11 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 
 | Variável | Valor padrão | Quando usar |
 | --- | --- | --- |
-| `SMARTDRIVE_TDM_NODE_ID` | Vazio | Usa o identificador indicado pelo TDM para ativar o controlo físico. Deixa vazio para o ensaio de vídeo. |
-| `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com o acelerador a 100%. Para os ensaios atuais, mantém entre 40 e 200: o programa Aseba rejeita alvos superiores, mesmo que o limite Python tenha sido aumentado. |
+| `SMARTDRIVE_THYMIO_CONNECTION` | `ask` | Menu em cada arranque. `usb` ou `wireless` permite execução sem pergunta. |
+| `SMARTDRIVE_TDM_USB_NODE_ID` | Vazio | ID opcional para USB. Vazio: procurar no TDM e selecionar um robô. |
+| `SMARTDRIVE_TDM_WIRELESS_NODE_ID` | Vazio | ID opcional para Wireless; tem prioridade sobre o ID antigo. |
+| `SMARTDRIVE_TDM_NODE_ID` | Vazio | ID antigo, alternativa apenas para Wireless. Sem ambos os IDs Wireless, procurar no TDM. |
+| `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com o acelerador a 100%, entre 40 e 500. A seleção de ligação não altera este limite. |
 | `SMARTDRIVE_PROXIMITY_REFERENCE` | `5000` | Leitura bruta correspondente a 100% no painel de proximidade; inteiro de 1 a 32767. |
 | `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
 | `VITE_SMARTDRIVE_STUN_URL` | Vazio | URL STUN opcional para a compilação do frontend. |
@@ -148,8 +204,8 @@ O backend lê o ID e a velocidade a partir do `.env` da raiz do projeto. As vari
 ### Direção como volante
 
 A orientação lateral de 0° pede linha reta. A direção cresce linearmente até
-70° para cada lado, sem zona morta de 5° nem bloqueio de arranque. O indicador
-mostra o ângulo; não há calibração ou recentragem obrigatória, nem depois de parar.
+70° para cada lado, sem zona morta de 5° nem bloqueio de arranque. O ângulo não
+é apresentado no Driver; não há calibração ou recentragem obrigatória, nem depois de parar.
 A paragem continua a exigir um novo gesto para voltar a conduzir.
 
 O raio mínimo de curva mantém-se: com alvo 150, a 35° pede 150/75 e a 70° pede

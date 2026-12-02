@@ -30,7 +30,7 @@ export function ProximityPanel({ sensors, connected, signal, requestedSignal, si
           const percent = sensors?.message.percent?.[index];
           const level = fresh && percent !== undefined ? proximityLevel(percent) : null;
           const label = level === null ? `${SENSOR_LABELS[index]}: sem dados recentes`
-            : `${SENSOR_LABELS[index]}: ${Math.round(percent!)}%, ${level} de 3 segmentos`;
+            : `${SENSOR_LABELS[index]}: ${level} de 3 segmentos`;
           return (
             <g key={index} transform={`translate(${x} ${y}) rotate(${angle})`} aria-label={label}
               data-sensor={index} data-level={level === null ? "unknown" : level}>
@@ -70,7 +70,7 @@ export function ProximityPanel({ sensors, connected, signal, requestedSignal, si
           </svg>
         </button>
       </div>
-      {requestedSignal !== signal && <p className="signal-pending" role="status">A confirmar pisca…</p>}
+      {requestedSignal !== signal && <p className="sr-only" role="status">A confirmar pisca…</p>}
       {signalError && <p className="signal-pending error" role="alert">{signalError}</p>}
     </figure>
   );

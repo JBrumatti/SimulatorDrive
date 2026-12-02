@@ -18,16 +18,17 @@ const CONNECTION_LABELS = {
   disconnected: "Desligada",
 };
 
-export function ConnectionStatus({ sessionId, role, connection, onLeave, children }: SessionViewProps & {
+export function ConnectionStatus({ sessionId, role, connection, onLeave, children, compact = false }: SessionViewProps & {
   role: Role;
   children?: ReactNode;
+  compact?: boolean;
 }) {
   const otherRole = role === "driver" ? "camera" : "driver";
   const status = connection.phase === "connected" ? connection.status : null;
   const otherConnected = role === "driver" ? status?.cameraConnected : status?.driverConnected;
 
   return (
-    <section className="session" aria-labelledby="view-title">
+    <section className={`session${compact ? " session-compact" : ""}`} aria-labelledby="view-title">
       <header className="session-heading">
         <div>
           <h1 id="view-title">{ROLE_LABELS[role]}</h1>
@@ -35,7 +36,7 @@ export function ConnectionStatus({ sessionId, role, connection, onLeave, childre
         </div>
         <button className="secondary" type="button" onClick={onLeave}>Sair da sessão</button>
       </header>
-      <dl className="session-details">
+      {!compact && <dl className="session-details">
         <div>
           <dt>Ligação ao servidor</dt>
           <dd>
@@ -56,9 +57,10 @@ export function ConnectionStatus({ sessionId, role, connection, onLeave, childre
         </div>
         <div>
           <dt>Robô</dt>
-          <dd>{status ? "Thymio Wireless" : "—"}</dd>
+          <dd>{status ? "Thymio" : "—"}</dd>
         </div>
-      </dl>
+      </dl>}
+      {compact && connection.phase === "connecting" && <p className="hint" role="status">A ligar à sessão…</p>}
       {connection.phase === "disconnected" && (
         <p className="error" role="alert">{connection.message}</p>
       )}

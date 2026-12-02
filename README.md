@@ -1,12 +1,17 @@
 # Thymio SmartDrive
 
-Aplicação web para conduzir um Thymio Wireless em primeira pessoa. No modo **Driver**, vês o vídeo, usas pedais progressivos para acelerar ou travar e inclinas o telemóvel apenas para virar. O Driver não tem botão STOP; usa os pedais para abrandar ou travar. No modo **Camera**, um segundo telemóvel transmite a imagem da câmara traseira. Os dois modos têm uma vista em ecrã inteiro.
+Aplicação web para conduzir um Thymio por cabo USB ou Wireless em primeira pessoa. No modo **Driver**, vês o vídeo, usas pedais progressivos para acelerar ou travar e inclinas o telemóvel apenas para virar. O Driver não tem botão STOP; usa os pedais para abrandar ou travar. No modo **Camera**, um segundo telemóvel transmite a imagem da câmara traseira. Os dois modos têm uma vista em ecrã inteiro.
 
-A aplicação usa o Thymio Device Manager (TDM) e um dongle USB Wireless emparelhado com o robô.
+A aplicação usa o Thymio Device Manager (TDM), com cabo USB direto ao robô ou dongle Wireless emparelhado.
+
+A interface do Driver dá prioridade ao vídeo: sensores/piscas em cima à direita,
+avisos à esquerda, travão em baixo à esquerda, buzina ao centro e acelerador à
+direita. Os controlos mantêm a posição quando aparecem popups. A vista deixa de
+mostrar percentagens, ângulos e diagnóstico; ativação e erros aparecem quando necessários.
 
 ## Arrancar o projeto
 
-Liga o dongle e abre o Thymio Suite. Na raiz do repositório, com Python 3.10+ e Node.js 22.12+ instalados, prepara o frontend e consulta o ID do robô no TDM.
+Liga o robô por cabo USB ou o dongle emparelhado e abre o Thymio Suite. Na raiz do repositório, com Python 3.10+ e Node.js 22.12+ instalados, prepara o frontend e consulta o ID do robô no TDM.
 
 ```bash
 python3 -m venv .venv
@@ -16,7 +21,7 @@ npm --prefix frontend run build
 .venv/bin/python -m tdmclient list --tdmaddr=127.0.0.1
 ```
 
-Se ainda não tens um ficheiro `.env` na raiz, copia `.env.example` para `.env`. Define `SMARTDRIVE_TDM_NODE_ID` com o identificador do Thymio Wireless e, se quiseres ajustar a velocidade, define `SMARTDRIVE_THYMIO_BASE_SPEED`. Se tens `SMARTDRIVE_ROBOT_MODE` definido numa configuração antiga, remove-o.
+Se ainda não tens um ficheiro `.env` na raiz, copia `.env.example` para `.env`. Em cada arranque, o terminal pergunta **1. Wireless** ou **2. Cabo USB direto**. O backend usa o ID configurado para essa ligação ou procura no TDM; se encontrar vários robôs compatíveis, pede para escolher um. Os IDs opcionais são `SMARTDRIVE_TDM_USB_NODE_ID` e `SMARTDRIVE_TDM_WIRELESS_NODE_ID`. O antigo `SMARTDRIVE_TDM_NODE_ID` continua a servir para Wireless. Se quiseres ajustar a velocidade, define `SMARTDRIVE_THYMIO_BASE_SPEED`. Se tens `SMARTDRIVE_ROBOT_MODE` definido numa configuração antiga, remove-o.
 
 ```bash
 .venv/bin/python -m uvicorn app.main:app --app-dir backend \
@@ -24,6 +29,12 @@ Se ainda não tens um ficheiro `.env` na raiz, copia `.env.example` para `.env`.
 ```
 
 No computador, abre <http://127.0.0.1:8765>. Para usar a câmara e os sensores nos telemóveis, abre um túnel HTTPS com acesso reservado à equipa. [Configuração do ngrok](docs/ambiente.md#acesso-nos-telemóveis-com-ngrok).
+
+O mesmo menu aparece ao arrancar com `backend.app.monitor`. Para execução sem
+terminal interativo, define `SMARTDRIVE_THYMIO_CONNECTION=usb` ou `wireless`;
+o padrão `ask` pergunta sempre. O TDM identifica o modelo, mas não garante o
+transporte físico: em USB, liga o cabo diretamente e retira o dongle durante o
+primeiro ensaio. Um modelo Wireless também é aceite por cabo USB.
 
 Abre o mesmo URL HTTPS do ngrok nos dois telemóveis. Entra como **Camera** num e **Driver** no outro, usando o mesmo identificador de sessão. Na Camera, toca em **Ativar câmara**. O FastAPI serve a página, a API e o WebSocket na mesma porta. Neste fluxo, o Vite compila o frontend durante `npm run build`.
 

@@ -6,7 +6,7 @@ flowchart LR
     C["Telemóvel · Camera"]
     N["ngrok · endpoint HTTPS"]
     B["Computador · FastAPI"]
-    R["Thymio Wireless"]
+    R["Thymio físico"]
     P["PC · painel local"]
     L["Ficheiro de log de bancada"]
     C -->|WebRTC · vídeo direto| D
@@ -14,7 +14,7 @@ flowchart LR
     D <-->|HTTPS e WebSocket · controlo, estado e sinalização| N
     C <-->|HTTPS e WebSocket · estado e sinalização| N
     N <-->|Encaminhamento até localhost:8765| B
-    B <-->|TDM e dongle USB Wireless| R
+    B <-->|TDM e USB direto ou Wireless| R
     B <-->|HTTP e WebSocket · localhost:8766| P
     L -->|Leitura das últimas 30 linhas| B
 ```
@@ -33,7 +33,7 @@ O WebSocket local `/api/monitor/ws` fornece o estado das sessões, o estado do T
 
 ## Controlo e paragem
 
-O FastAPI mantém a associação entre Driver e Camera em memória. Todas as sessões partilham um único Thymio Wireless, selecionado por `SMARTDRIVE_TDM_NODE_ID`. Um único Driver pode ter autorização de marcha. O backend envia alvos positivos para avançar, negativos para recuar e espera pela confirmação de alvos a zero antes de inverter. O programa local no robô usa um temporizador para parar as rodas se deixar de receber atualizações válidas.
+O FastAPI mantém a associação entre Driver e Camera em memória. Todas as sessões partilham um único Thymio físico, com ligação USB ou Wireless escolhida no terminal antes de iniciar o controlador. `SMARTDRIVE_THYMIO_CONNECTION` permite fixar o modo; os IDs opcionais por modo ou a seleção no TDM fixam o nó para essa execução. O ID antigo `SMARTDRIVE_TDM_NODE_ID` continua como alternativa Wireless. Um único Driver pode ter autorização de marcha. O backend envia alvos positivos para avançar, negativos para recuar e espera pela confirmação de alvos a zero antes de inverter. O programa local no robô usa um temporizador para parar as rodas se deixar de receber atualizações válidas.
 
 A marcha fica desarmada no arranque e após uma reconexão. **STOP**, perda do Driver, perda de entrada de inclinação ou ausência de comandos válidos provocam a paragem. A interface assinala a falta de vídeo. O bloqueio da marcha por perda de vídeo e a proteção local por proximidade fazem parte do trabalho previsto. [Plano de desenvolvimento](plano.md).
 

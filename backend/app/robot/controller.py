@@ -32,8 +32,10 @@ class PhysicalController:
     def __init__(
         self, node_id: str, base_speed: int, changed: Callable[[], None], connect=None,
         proximity_reference=DEFAULT_PROXIMITY_REFERENCE, sensors_changed=None,
+        connection="wireless",
     ):
         self.node_id = node_id
+        self.connection = connection
         self.base_speed = base_speed
         self.proximity = ProximityTelemetry(proximity_reference)
         self.sensors_changed = sensors_changed
@@ -216,7 +218,7 @@ class PhysicalController:
         while not self._closing:
             try:
                 with self.connect() as client:
-                    link = await ThymioLink.open(client, self.node_id)
+                    link = await ThymioLink.open(client, self.node_id, self.connection)
                     link.on_sensors = self._on_sensors
                     link.on_signal = self.signals.acknowledge
                     link.on_horn = self.horn.acknowledge

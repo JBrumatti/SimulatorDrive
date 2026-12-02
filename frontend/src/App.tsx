@@ -4,7 +4,7 @@ import { useTiltDrive } from "./hooks/useTiltDrive";
 import { CameraMode } from "./pages/CameraMode";
 import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
-import { parseServerMessage, toPreviewSignal, type ControlCommand, type MotionAck, type ReportPlayback, type ReportTrafficDetection, type ReceivedSensors, type Role, type RotationRate } from "./services/protocol";
+import { parseServerMessage, toPreviewSignal, type ControlCommand, type ReportPlayback, type ReportTrafficDetection, type ReceivedSensors, type Role } from "./services/protocol";
 import { connectSession } from "./services/websocket";
 import { createVideoPeer, type ReceivedVideo, type VideoFailure } from "./services/webrtc";
 
@@ -30,12 +30,10 @@ export function App() {
   const [sensors, setSensors] = useState<ReceivedSensors | null>(null);
   const [signalError, setSignalError] = useState<string | null>(null);
   const [hornError, setHornError] = useState<string | null>(null);
-  const nextSeq = useRef(0);
   const visionSeq = useRef(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [connection, setConnection] = useState<Connection>({ phase: "connecting" });
   const tilt = useTiltDrive(sendControl);
-  const [ack, setAck] = useState<(MotionAck & { at: number }) | null>(null);
   const reportPlayback = useCallback<ReportPlayback>((pairId, state) => {
     const socket = activeSocket.current;
     if (socket?.readyState === WebSocket.OPEN) {
@@ -93,11 +91,9 @@ export function App() {
     if (activeSocket.current) return;
     setSelection({ sessionId, role });
     setConnection({ phase: "connecting" });
-    setAck(null);
     setSensors(null);
     setSignalError(null);
     setHornError(null);
-    nextSeq.current = 0;
     visionSeq.current = 0;
 
     const socket = connectSession(sessionId, role);
@@ -168,8 +164,6 @@ export function App() {
         if (previewPeer.current?.pairId === message.previewId) clearPreviewPeer();
       } else if (message?.type === "preview-signal" && role === "camera") {
         previewPeer.current?.receive(message.signal);
-      } else if (message?.type === "motion-ack" && role === "driver") {
-        setAck({ ...message, at: performance.now() });
       } else if (message?.type === "error" && message.recoverable) {
         if (message.command === "horn") setHornError(message.code === "https-required"
           ? "Abre por HTTPS para usar a buzina." : "Buzina indisponível. O robô está ocupado ou a parar.");
@@ -211,14 +205,6 @@ export function App() {
     return true;
   }
 
-  function sendSample(rotationRate: RotationRate): number | null {
-    const socket = activeSocket.current;
-    if (socket?.readyState !== WebSocket.OPEN || socket.bufferedAmount > 0) return null;
-    const seq = nextSeq.current++;
-    socket.send(JSON.stringify({ type: "motion-sample", seq, rotationRate }));
-    return seq;
-  }
-
   function leave() {
     const socket = activeSocket.current;
     activeSocket.current = null;
@@ -238,7 +224,7 @@ export function App() {
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
           ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure}
               reportTrafficDetection={reportTrafficDetection} />
-          : <DriverMode {...session} acknowledgment={ack} sendSample={sendSample}
+          : <DriverMode {...session}
               hornError={hornError} setHorn={(active) => {
                 setHornError(null);
                 return sendControl({type: "horn", active});

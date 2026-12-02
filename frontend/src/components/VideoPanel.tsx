@@ -75,7 +75,7 @@ function RemoteVideo({ pairId, stream, reportPlayback }: ReceivedVideo & { repor
     <>
       <video ref={videoRef} autoPlay muted playsInline aria-label="Imagem da câmara remota" />
       {playback === "playing" ? (
-        <p className="feed-status" role="status">{PLAYBACK_LABELS[playback]}</p>
+        <p className="sr-only" role="status">{PLAYBACK_LABELS[playback]}</p>
       ) : (
         <div className="feed-message">
           <strong role="status">{PLAYBACK_LABELS[playback]}</strong>

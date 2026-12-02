@@ -1,4 +1,4 @@
-"""Configuração do Thymio Wireless."""
+"""Configuração do Thymio físico, por USB ou Wireless."""
 
 from dataclasses import dataclass
 from os import environ
@@ -17,18 +17,22 @@ class Settings:
     node_id: str
     base_speed: int = 40
     proximity_reference: int = DEFAULT_PROXIMITY_REFERENCE
+    connection: str = "wireless"
 
     @classmethod
-    def from_env(cls):
+    def from_env(cls, connection: str | None = None):
         values = {**dotenv_values(ENV_PATH, interpolate=False), **environ}
         if values.get("SMARTDRIVE_ROBOT_MODE", "thymio") != "thymio":
             raise ValueError(
-                "O SmartDrive só suporta o Thymio Wireless. Remove SMARTDRIVE_ROBOT_MODE "
-                "e define SMARTDRIVE_TDM_NODE_ID."
+                "O SmartDrive suporta Thymio físico. Remove SMARTDRIVE_ROBOT_MODE "
+                "e escolhe a ligação USB ou Wireless no arranque."
             )
-        node = (values.get("SMARTDRIVE_TDM_NODE_ID") or "").strip()
-        if not node:
-            raise ValueError("Define SMARTDRIVE_TDM_NODE_ID com o ID do Thymio Wireless no TDM.")
+        connection = (connection or values.get("SMARTDRIVE_THYMIO_CONNECTION") or "ask").strip().lower()
+        if connection not in ("ask", "usb", "wireless"):
+            raise ValueError("SMARTDRIVE_THYMIO_CONNECTION deve ser ask, usb ou wireless.")
+        node = (values.get(f"SMARTDRIVE_TDM_{connection.upper()}_NODE_ID") or "").strip()
+        if not node and connection == "wireless":
+            node = (values.get("SMARTDRIVE_TDM_NODE_ID") or "").strip()
         speed_error = f"SMARTDRIVE_THYMIO_BASE_SPEED deve ser um inteiro entre 40 e {MAX_WHEEL_TARGET}."
         try:
             speed = int(values.get("SMARTDRIVE_THYMIO_BASE_SPEED", "40"))
@@ -42,4 +46,4 @@ class Settings:
             raise ValueError("SMARTDRIVE_PROXIMITY_REFERENCE deve ser um inteiro entre 1 e 32767.") from None
         if not 1 <= reference <= 32767:
             raise ValueError("SMARTDRIVE_PROXIMITY_REFERENCE deve estar entre 1 e 32767.")
-        return cls(node, speed, reference)
+        return cls(node, speed, reference, connection)

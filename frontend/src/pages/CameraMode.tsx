@@ -106,12 +106,12 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
           {stream ? "Desativar câmara" : requesting ? "A pedir acesso à câmara…" : "Ativar câmara"}
         </button>
         {videoFailure && <p className="error" role="alert">{VIDEO_FAILURE_MESSAGES[videoFailure]}</p>}
-        {stream && <div>
-          <p className={detectorState === "unavailable" ? "error" : "hint"}
+        {stream && (detectorState !== "ready" || crossingState === "unavailable") && <div>
+          {detectorState !== "ready" && <p className={detectorState === "unavailable" ? "error" : "hint"}
             role={detectorState === "unavailable" ? "alert" : "status"}>
             {detectorState === "unavailable" ? "Reconhecimento de STOP e semáforos indisponível"
-              : detectorState === "loading" ? "A iniciar reconhecimento de trânsito…" : "Reconhecimento de trânsito ativo"}
-          </p>
+              : "A iniciar reconhecimento de trânsito…"}
+          </p>}
           {crossingState === "unavailable" && <p className="error" role="status">Reconhecimento de passadeira indisponível</p>}
         </div>}
       </div>
@@ -119,7 +119,7 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
       {stream ? (
         <>
           <video ref={preview} autoPlay muted playsInline aria-label="Imagem da câmara local" />
-          <p className="feed-status" role="status">{driverConnected ? "Câmara ativa" : "À espera do Driver"}</p>
+          <p className={driverConnected ? "sr-only" : "feed-status"} role="status">{driverConnected ? "Câmara ativa" : "À espera do Driver"}</p>
         </>
       ) : (
         <div className="feed-message">
@@ -137,7 +137,7 @@ export function CameraMode({ changeCamera, videoFailure, reportTrafficDetection,
   reportTrafficDetection: ReportTrafficDetection;
 }) {
   return (
-    <ConnectionStatus {...session} role="camera">
+    <ConnectionStatus {...session} role="camera" compact>
       {session.connection.phase === "connected" && (
         <CameraCapture changeCamera={changeCamera} videoFailure={videoFailure}
           captureId={session.connection.status.captureId} reportTrafficDetection={reportTrafficDetection}

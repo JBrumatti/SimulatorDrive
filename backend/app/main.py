@@ -6,25 +6,21 @@ from fastapi import FastAPI, WebSocket
 from fastapi.staticfiles import StaticFiles
 
 from .api import health, websocket
-from .config import Settings
 from .robot.controller import PhysicalController
 from .session.manager import SessionManager
+from .startup import select_robot, startup_settings
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings = Settings.from_env()
+    settings = await select_robot(startup_settings())
     controller = PhysicalController(
         settings.node_id, settings.base_speed, lambda: manager.publish_status(),
         proximity_reference=settings.proximity_reference,
         sensors_changed=lambda message: manager.publish_sensors(message),
+        connection=settings.connection,
     )
     manager = app.state.sessions = SessionManager(controller)
-    if not settings.node_id:
-        controller.detail = "Ensaio de vídeo sem Thymio. Marcha desativada."
-        yield
-        return
-
     worker = create_task(controller.run())
     try:
         yield

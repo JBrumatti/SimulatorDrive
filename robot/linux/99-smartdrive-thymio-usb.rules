@@ -1,0 +1,4 @@
+# Thymio II connected directly by USB, as used by the TDM's libusb backend.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0617", ATTR{idProduct}=="000a", GROUP="plugdev", MODE="0660"
+# Keep access to the Wireless USB device covered by the existing local rule.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0617", ATTR{idProduct}=="000c", GROUP="plugdev", MODE="0660"

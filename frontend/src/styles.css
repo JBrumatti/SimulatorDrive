@@ -198,15 +198,8 @@ dd { font-size: 0.88rem; font-weight: 700; overflow-wrap: anywhere; }
 
 .rotate-hint { display: none; }
 .video-view-footer { padding: 0.8rem; }
-.tilt-setup, .tilt-actions, .camera-controls { display: flex; align-items: center; gap: 0.65rem; }
-.tilt-setup { justify-content: space-between; }
-.tilt-setup button, .camera-controls button { flex: none; }
-.tilt-state { font-size: 0.88rem; font-weight: 700; }
-.tilt-setup :is(.hint, .error) { margin-top: 0.23rem; }
-.tilt-details { display: grid; gap: 0.35rem; margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px solid var(--line); }
-.tilt-details p { font-size: 0.82rem; color: var(--muted); }
-.wheel-targets { display: flex; gap: 1.2rem; }
-.wheel-targets dd { margin-top: 0.2rem; font-variant-numeric: tabular-nums; }
+.camera-controls { display: flex; align-items: center; gap: 0.65rem; }
+.camera-controls button { flex: none; min-height: 3rem; border-radius: 0.7rem; }
 
 
 .video-view {
@@ -261,12 +254,10 @@ dd { font-size: 0.88rem; font-weight: 700; overflow-wrap: anywhere; }
   font-weight: 800;
 }
 
-.gyro-diagnostic { border-top: 1px solid var(--line); font-size: 0.875rem; }
-.gyro-diagnostic summary { padding: 0.7rem 0; cursor: pointer; }
 .motion-panel { display: grid; justify-items: start; gap: 0.65rem; padding: 0.8rem; border: 1px solid var(--line); background: var(--paper); }
 
 body:has(.is-fullscreen) { overflow: hidden; }
-.app:has(.is-fullscreen) :is(.session-heading, .session-details, .gyro-diagnostic) { visibility: hidden; }
+.app:has(.is-fullscreen) :is(.session-heading, .session-details) { visibility: hidden; }
 .is-fullscreen {
   --view-top: max(0.65rem, env(safe-area-inset-top));
   --view-bottom: max(0.65rem, env(safe-area-inset-bottom));
@@ -306,11 +297,9 @@ body:has(.is-fullscreen) { overflow: hidden; }
   background: #101010e8;
   pointer-events: auto;
 }
-.is-fullscreen .tilt-setup .hint { color: #e3e3e3; }
 .is-fullscreen .error { color: #ffb4c2; }
 .is-fullscreen .primary { color: var(--ink); background: var(--paper); }
 .is-fullscreen .primary:hover:enabled { background: #e6e6e6; }
-.is-fullscreen .tilt-details { display: none; }
 
 @media (orientation: portrait) {
   .is-fullscreen:has(.rotate-hint) {
@@ -341,55 +330,15 @@ body:has(.is-fullscreen) { overflow: hidden; }
   .video-view-header { padding-inline: 0.55rem; }
   .video-view-header h2 { font-size: 0.875rem; }
   .fullscreen-toggle { padding-inline: 0.55rem; }
-  .tilt-setup, .camera-controls { flex-wrap: wrap; }
+  .camera-controls { flex-wrap: wrap; }
 }
 
-@media (max-height: 29rem) and (orientation: landscape) {
-  .is-fullscreen .tilt-setup { flex-wrap: wrap; gap: 0.45rem; }
-  .is-fullscreen .tilt-actions { gap: 0.45rem; }
-}
-
-
-/* Held pedals: prevent browser gestures while leaving the rest of the view scrollable. */
-.pedal-dashboard { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 0.65rem; }
-.pedal-command { font-size: 1.3rem; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pedal-command span { font-size: 0.7rem; font-weight: 400; }
-.pedal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 0.65rem; }
-.pedal { display: flex; align-items: center; justify-content: center; gap: 0.7rem; min-height: 4.5rem; padding: 0.65rem 1rem; border: 2px solid currentColor; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-weight: 800; }
-.pedal-accelerator { background: #cde9d3; color: #123d20; }
-.pedal-brake { background: #f8d2c6; color: #632011; }
+/* Held controls retain pointer capture and cancellation behaviour. */
+.pedal { display: flex; align-items: center; justify-content: center; gap: 0.65rem; min-height: 4.5rem; padding: 0.7rem 1rem; border: 1px solid transparent; border-radius: 0.9rem; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-weight: 750; }
+.pedal-accelerator { background: #d3efde; color: #153f29; }
+.pedal-brake { background: #f7d8d0; color: #6a2b20; }
 .pedal[aria-pressed="true"] { box-shadow: inset 0 0 0 3px currentColor; transform: translateY(2px); }
-.pedal-grooves { width: 1.1rem; height: 1.9rem; border-radius: 0.2rem; background: repeating-linear-gradient(0deg, currentColor 0 2px, transparent 2px 6px); opacity: 0.6; }
-.is-fullscreen .pedal-dashboard { margin-block: 0.35rem; }
-.is-fullscreen .pedal { min-height: 3.5rem; }
-.is-fullscreen .pedal-command { font-size: 1.1rem; }
-@media (orientation: landscape) {
-  .is-fullscreen .video-view-footer:has(.tilt-panel) { --accelerator-width: clamp(9rem, 23vw, 13rem); }
-  .is-fullscreen .video-controls:has(.tilt-panel) {
-    width: min(38rem, calc(100% - var(--accelerator-width) - 1rem));
-  }
-  .is-fullscreen .pedal-row { grid-template-columns: minmax(0, 13rem); }
-  .is-fullscreen .pedal-accelerator {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: var(--accelerator-width);
-    min-height: 4.5rem;
-    pointer-events: auto;
-  }
-}
-@media (max-height: 450px) and (orientation: landscape) {
-  .is-fullscreen .tilt-setup .hint { max-width: 30rem; font-size: 0.75rem; }
-  .is-fullscreen .tilt-setup { gap: 0.5rem; }
-  .is-fullscreen .tilt-state { font-size: 0.8rem; }
-  .is-fullscreen .pedal-row { gap: 0.6rem; }
-}
-
-.pedal-direction { font-size: 0.85rem; font-weight: 700; }
-
-.wheel-position { display: flex; align-items: center; gap: 0.55rem; margin-top: 0.4rem; font-size: 0.8rem; }
-.wheel-position output { font-variant-numeric: tabular-nums; min-width: 2.7rem; }
-.wheel-mark { display: inline-block; font-size: 1.4rem; line-height: 1; }
+.pedal-grooves { flex: none; width: 1.1rem; height: 1.9rem; border-radius: 0.2rem; background: repeating-linear-gradient(0deg, currentColor 0 2px, transparent 2px 6px); opacity: 0.6; }
 
 .proximity-panel { flex: none; width: var(--sensor-panel-width); margin: 0 0 0 auto; padding: 0.4rem; border: 1px solid #ccc; border-radius: 0.5rem; color: #111; background: #fffffff2; pointer-events: none; }
 .proximity-panel svg { display: block; width: 100%; height: auto; }
@@ -433,4 +382,59 @@ body:has(.is-fullscreen) { overflow: hidden; }
 .horn-button { display: flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; padding: 0.4rem 0.65rem; color: #111; background: #eee; font-weight: 700; }
 .horn-button[aria-pressed="true"] { background: #ffbf00; }
 .horn-button svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
-.horn-feedback { margin-top: 0.35rem; font-size: 0.75rem; }
+
+/* Camera and Driver: compact session chrome, video takes priority. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.workspace:has(.session-compact) { width: min(72rem, calc(100% - 1.25rem)); padding-block: 0.65rem; }
+.session-compact { gap: 0.7rem; }
+.session-compact .session-heading { align-items: center; padding-inline: 0.25rem; }
+.session-compact .session-heading > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+.session-compact h1 { font-size: 1.05rem; line-height: 1.2; letter-spacing: -0.02em; }
+.session-compact .session-id { margin: 0; font-size: 0.75rem; }
+.session-compact .session-id strong { display: inline-block; max-width: 13ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
+.session-compact .session-heading button { min-height: 2.5rem; padding: 0.4rem 0.65rem; border: 0; border-radius: 0.65rem; background: transparent; font-size: 0.75rem; }
+.video-view { position: relative; border: 0; border-radius: 1rem; overflow: hidden; }
+.video-view .video-view-header { position: absolute; z-index: 3; top: 0.75rem; right: 0.75rem; padding: 0; }
+.video-view .video-view-header h2 { display: none; }
+.video-view .fullscreen-toggle { width: 2.75rem; min-height: 2.75rem; padding: 0.7rem; border: 1px solid #ffffff30; border-radius: 0.8rem; color: #fff; background: #172027c9; }
+.fullscreen-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.video-view.is-fullscreen { position: fixed; border-radius: 0; }
+.video-view.is-fullscreen .video-view-header { top: var(--view-top); right: var(--view-right); }
+.video-view-driver { --sensor-panel-width: 7rem; --traffic-alert-width: clamp(9rem, 26vw, 14rem); background: var(--screen); }
+.video-view-driver .video-screen { height: calc(100dvh - 4.5rem); min-height: 15rem; max-height: 54rem; aspect-ratio: auto; }
+.video-view-driver .feed-message { padding-right: calc(var(--sensor-panel-width) + 1.75rem); padding-bottom: 7rem; }
+.video-view-driver::after { content: ""; position: absolute; z-index: 0; inset: auto 0 0; height: 8rem; background: linear-gradient(transparent, #10182080); pointer-events: none; }
+.video-view-driver .video-view-footer { position: absolute; z-index: 2; inset: auto 0.75rem 0.75rem; display: block; padding: 0; pointer-events: none; }
+.video-view-driver .video-controls { width: 100%; max-width: none; padding: 0; background: none; pointer-events: none; }
+.video-view-driver .driver-overlays { top: 0.75rem; left: 0.75rem; right: 0.75rem; gap: 0.75rem; }
+.video-view-driver .proximity-panel { width: 7rem; padding: 0.3rem; border: 1px solid #ffffff60; border-radius: 0.85rem; background: #fffffff0; box-shadow: 0 3px 14px #0002; }
+.video-view-driver .driver-overlays .proximity-panel { margin-top: 3.25rem; }
+.video-view-driver .turn-signal-controls { gap: 0.25rem; }
+.video-view-driver .turn-signal-controls button { min-width: 2.75rem; min-height: 2.75rem; border-radius: 0.6rem; }
+.video-view-driver .traffic-alert { border-color: #ffffff30; border-radius: 0.75rem; box-shadow: 0 3px 14px #0003; }
+.drive-controls { --pedal-height: clamp(4rem, 15dvh, 5rem); position: relative; pointer-events: none; }
+.drive-buttons { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: clamp(0.65rem, 3vw, 2rem); }
+.drive-buttons button { pointer-events: auto; }
+.drive-buttons .pedal { width: min(100%, clamp(8.5rem, 22vw, 12rem)); min-width: 0; min-height: var(--pedal-height); box-shadow: 0 3px 14px #0003; }
+.drive-buttons .pedal-brake { justify-self: start; }
+.drive-buttons .pedal-accelerator { justify-self: end; }
+.drive-buttons .pedal[aria-pressed="true"] { box-shadow: inset 0 0 0 3px currentColor; }
+.drive-buttons .horn-button { justify-self: center; width: 3.5rem; min-height: 3.5rem; padding: 0.7rem; border: 1px solid #ffffff65; border-radius: 50%; background: #fffffff0; box-shadow: 0 3px 14px #0003; }
+.drive-buttons .horn-button svg { width: 1.5rem; height: 1.5rem; }
+.drive-buttons .horn-button[aria-busy="true"] { border: 2px dashed #ffbf00; }
+.drive-buttons .horn-button[aria-pressed="true"], .drive-buttons .horn-button[data-playing="true"] { background: #ffbf00; }
+.drive-notice { position: absolute; bottom: calc(var(--pedal-height) + 0.75rem); left: 0; right: 0; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 0.5rem; pointer-events: none; }
+.drive-notice p { max-width: min(30rem, 100%); padding: 0.55rem 0.8rem; border-radius: 0.7rem; color: #fff; background: #172027ed; font-size: 0.8rem; line-height: 1.35; }
+.drive-notice .drive-error { border: 1px solid #ffb4c250; }
+.drive-notice .drive-activate { min-height: 2.75rem; padding-inline: 1.1rem; border-radius: 0.7rem; color: #171717; background: #fff; box-shadow: 0 3px 14px #0003; pointer-events: auto; }
+.video-view-driver.is-fullscreen .video-screen { height: 100%; min-height: 0; max-height: none; }
+.video-view-driver.is-fullscreen .driver-overlays { top: var(--view-top); right: var(--view-right); left: var(--view-left); }
+.video-view-driver.is-fullscreen .video-view-footer { right: var(--view-right); bottom: var(--view-bottom); left: var(--view-left); }
+@media (orientation: landscape) {
+  .drive-notice { left: calc(max(var(--traffic-alert-width), var(--sensor-panel-width)) + 0.5rem); right: calc(max(var(--traffic-alert-width), var(--sensor-panel-width)) + 0.5rem); }
+}
+@media (max-width: 400px) {
+  .drive-buttons { gap: 0.5rem; }
+  .drive-buttons .pedal { flex-direction: column; gap: 0.3rem; padding: 0.6rem 0.4rem; font-size: 0.75rem; }
+  .drive-buttons .pedal-grooves { height: 1.25rem; }
+}

@@ -15,6 +15,47 @@ PROBE_ATTEMPTS = 3
 logger = logging.getLogger("uvicorn.error").getChild("thymio")
 
 
+def compatible_node(client, node, connection: str) -> bool:
+    # Accept both physical node types in USB mode, including a Wireless-capable
+    # robot connected directly by cable. This does not switch the TDM transport.
+    allowed = (client.NODE_TYPE_THYMIO2, client.NODE_TYPE_THYMIO2WIRELESS) if connection == "usb" else (
+        client.NODE_TYPE_THYMIO2WIRELESS,
+    )
+    return node.props.get("type") in allowed
+
+
+def apply_node_type_defaults(client):
+    """Restore the omitted NodeType=0 default misread as -1 by tdmclient 0.1.x."""
+    from tdmclient import FlatBuffer, Union
+
+    last_packet = None
+
+    def remember_packet(packet):
+        nonlocal last_packet
+        last_packet = packet
+        return packet
+
+    def normalize_nodes(_nodes):
+        # This callback runs synchronously while processing NodesChanged.
+        # Parse only that packet, avoiding extra work for motor ACKs/sensors.
+        message = FlatBuffer()
+        message.parse(last_packet, client.SCHEMA)
+        if not isinstance(message.root, Union) or message.root.union_type != client.MESSAGE_TYPE_NODES_CHANGED:
+            return
+        data = message.root.union_data[0]
+        if data is None or data.fields[0] is None:
+            return
+        for encoded_node in data.fields[0][0]:
+            if encoded_node.fields[3] is not None:
+                continue  # Preserve explicit types, including unknown/invalid ones.
+            node = client.find_node(client.bytes_to_id_str(encoded_node.fields[0]))
+            if node is not None and node.props.get("type") == -1:
+                node.props["type"] = client.NODE_TYPE_THYMIO2
+
+    client.intercept_incoming_message = remember_packet
+    client.on_nodes_changed = normalize_nodes
+
+
 def read_program(channel: tuple[int, int]) -> tuple[str, list[tuple[str, int]]]:
     root = ElementTree.parse(PROGRAM_PATH).getroot()
     program = root.findtext("node").replace("var channel_high = 0", f"var channel_high = {channel[0]}")
@@ -38,12 +79,12 @@ class ThymioLink:
         client.add_event_received_listener(self._on_event)
 
     @classmethod
-    async def open(cls, client, node_id: str):
+    async def open(cls, client, node_id: str, connection: str = "wireless"):
         node = await asyncio.wait_for(client.wait_for_node(node_id=node_id), timeout=2)
         if node is None:
             raise RuntimeError("O Thymio configurado não foi encontrado no TDM local.")
-        if node.props.get("type") != client.NODE_TYPE_THYMIO2WIRELESS:
-            raise RuntimeError("O nó selecionado não é um Thymio Wireless.")
+        if not compatible_node(client, node, connection):
+            raise RuntimeError(f"O nó selecionado não é um Thymio físico compatível com {connection}.")
         if node.status != client.NODE_STATUS_AVAILABLE:
             raise RuntimeError("O nó selecionado está ocupado ou indisponível.")
         link = cls(client, node)
@@ -66,7 +107,7 @@ class ThymioLink:
         if any(peer.id_str != self.node.id_str
                and peer.props.get("group_id_str") == self.node.props.get("group_id_str")
                for peer in self.client.nodes):
-            raise RuntimeError("O grupo TDM tem mais de um nó. Emparelha um único Thymio com o dongle.")
+            raise RuntimeError("O grupo TDM tem mais de um nó. Mantém um único Thymio nesse grupo.")
 
     def poll(self):
         if self.client.tdm.input_thread.comm_error is not None:
@@ -176,6 +217,7 @@ def connect_tdm():
     from tdmclient import ClientAsync
 
     client = ClientAsync(tdm_addr="127.0.0.1")
+    apply_node_type_defaults(client)
     # Send/wait in the library otherwise sleeps 100 ms between polls.
     client.DEFAULT_SLEEP = 0.001
     transport = client.tdm
