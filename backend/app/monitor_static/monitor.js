@@ -31,6 +31,7 @@ const STOP_REASONS = {
   "thymio-link-lost": "Ligação ao Thymio perdida",
   "sequence-limit": "Limite da sequência atingido",
   "server-shutdown": "Servidor encerrado",
+  "red-light": "Paragem automática por semáforo vermelho",
 };
 
 let followsLog = true;

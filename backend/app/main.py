@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI):
         sensors_changed=lambda message: manager.publish_sensors(message),
         connection=settings.connection,
     )
-    manager = app.state.sessions = SessionManager(controller)
+    manager = app.state.sessions = SessionManager(controller, traffic_light_min_size=settings.traffic_light_min_size)
     worker = create_task(controller.run())
     try:
         yield

@@ -241,6 +241,9 @@ dd { font-size: 0.88rem; font-weight: 700; overflow-wrap: anywhere; }
 .crossing-alert { background: #104c91; }
 .traffic-light-icon { display: grid; flex: none; gap: 0.15rem; padding: 0.25rem; border-radius: 0.3rem; background: #181818; }
 .lamp { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #555; }
+.lamp:nth-child(1)[data-dim="false"] { background: #ff5465; }
+.lamp:nth-child(2)[data-dim="false"] { background: #ffd35c; }
+.lamp:nth-child(3)[data-dim="false"] { background: #58e68a; }
 .traffic-alert-sign {
   display: grid;
   place-items: center;

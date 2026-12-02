@@ -195,6 +195,7 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 | `SMARTDRIVE_TDM_NODE_ID` | Vazio | ID antigo, alternativa apenas para Wireless. Sem ambos os IDs Wireless, procurar no TDM. |
 | `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com o acelerador a 100%, entre 40 e 500. A seleção de ligação não altera este limite. |
 | `SMARTDRIVE_PROXIMITY_REFERENCE` | `5000` | Leitura bruta correspondente a 100% no painel de proximidade; inteiro de 1 a 32767. |
+| `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE` | `0.12` | Fração do lado curto do fotograma usada para a zona de travagem no vermelho. [Calibração na pista](reconhecimento.md#paragem-no-vermelho). |
 | `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
 | `VITE_SMARTDRIVE_STUN_URL` | Vazio | URL STUN opcional para a compilação do frontend. |
 
