@@ -11,3 +11,5 @@ certs/
 .DS_Store
 
 /docs/specs/
+docs
+/docs

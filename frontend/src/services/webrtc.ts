@@ -25,8 +25,7 @@ export function createVideoPeer({
   onStream: (stream: MediaStream) => void;
   onFailure: (reason: VideoFailure) => void;
 }) {
-  const stunUrl = import.meta.env.VITE_SMARTDRIVE_STUN_URL?.trim();
-  const peer = new RTCPeerConnection({ iceServers: stunUrl ? [{ urls: stunUrl }] : [] });
+  const peer = new RTCPeerConnection({ iceServers: [] });
   let closed = false;
   let connectionTimeout: number;
   let localDescriptionSent = false;

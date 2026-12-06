@@ -142,7 +142,7 @@ um modo de vídeo sem robô. O menu USB/Wireless não inclui simulação.
 3. No outro telemóvel, abre o mesmo URL, entra como **Driver** com o mesmo identificador e confirma que recebes imagem.
 4. Em cada modo, toca em **Ecrã inteiro**. No Driver, roda o telemóvel para a horizontal se aparecer a indicação. Confirma que os pedais, os piscas e **Sair do ecrã inteiro** estão acessíveis; não há botão STOP.
 
-O vídeo WebRTC segue diretamente entre os dispositivos. Se ambos aparecem ligados mas falta vídeo, verifica as permissões da câmara e se a rede permite comunicação entre clientes. Depois, desativa e volta a ativar a câmara. A variável opcional `VITE_SMARTDRIVE_STUN_URL`, definida antes da compilação, permite indicar um servidor STUN para ajudar os dispositivos a estabelecer a ligação direta. [Detalhes do vídeo](protocolo.md#sinalização-webrtc).
+O vídeo WebRTC segue diretamente entre os dispositivos, sem servidores ICE externos configurados. Se ambos aparecem ligados mas falta vídeo, verifica as permissões da câmara e se a rede permite comunicação entre clientes. Depois, desativa e volta a ativar a câmara. [Detalhes do vídeo](protocolo.md#sinalização-webrtc).
 
 ### Interface do Driver
 
@@ -197,7 +197,6 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 | `SMARTDRIVE_PROXIMITY_REFERENCE` | `5000` | Leitura bruta correspondente a 100% no painel de proximidade; inteiro de 1 a 32767. |
 | `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE` | `0.12` | Fração do lado curto do fotograma usada para a zona de travagem no vermelho. [Calibração na pista](reconhecimento.md#paragem-no-vermelho). |
 | `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
-| `VITE_SMARTDRIVE_STUN_URL` | Vazio | URL STUN opcional para a compilação do frontend. |
 
 O backend lê o ID e a velocidade a partir do `.env` da raiz do projeto. As variáveis definidas no terminal têm prioridade. O watchdog atual usa 300 ms definidos no código. Os tempos da rampa estão em `frontend/src/services/pedals.ts`; após alterá-los, recompila o frontend. Paragem por obstáculo, perda de foco, página oculta, leituras de direção expiradas e perda de ligação cancelam a rampa e as entradas; não retomam a aceleração anterior. Para voltar a conduzir é preciso um novo gesto num pedal; a confirmação de marcha volta a ser automática.
 
