@@ -30,6 +30,20 @@ O vermelho confirmado nessa zona bloqueia o avanço da sessão. Se houver avanç
 
 Na primeira utilização, monta a Camera para a frente e usa um semáforo de três luzes a comandar cada aproximação. Começa com as rodas levantadas e confirma a sequência de avisos e a paragem. Na pista fechada, a baixa velocidade, observa a posição do robô em relação à linha. Se o vermelho só bloquear demasiado perto, reduz `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE` no `.env` e reinicia o backend. Aumenta-o se a paragem ocorrer demasiado cedo. O ângulo da câmara, o tamanho do semáforo, a luz e a velocidade afetam a distância efetiva. Mede-a na pista com a configuração usada. [Guia de ensaio pelo dongle](ambiente.md#ensaio-físico-pelo-dongle).
 
+### Validação com imagens reais
+
+No Chrome, com o EfficientDet original e confiança mínima de 0,40, foram avaliadas 32 fotografias anotadas da S2TLD e versões recortadas das mesmas cenas para simular uma aproximação. Estas versões mantêm os píxeis da fotografia e aumentam a escala do semáforo. A localização correta exige uma sobreposição de pelo menos 50% entre a deteção e a caixa anotada. [Conjunto S2TLD](https://github.com/Thinklab-SJTU/S2TLD).
+
+| Cor esperada | Fotografias em aproximação | Semáforo localizado | Cor correta no aviso |
+| --- | ---: | ---: | ---: |
+| Vermelho | 12 | 5 | 0 |
+| Amarelo | 8 | 4 | 4 |
+| Verde | 12 | 0 | 0 |
+
+Os cinco vermelhos localizados produziram um aviso de presença e ficaram sem cor confirmada. Em vários deles, o brilho alaranjado da luz vermelha ficou fora da faixa usada pelo classificador. O verde falhou sobretudo na localização. A leitura acertou 11 dos 12 verdes quando recebeu diretamente o recorte anotado das aproximações. Em 12 controlos com zonas de rua sem semáforos anotados, houve zero avisos. A inferência do modelo no Chrome em PC demorou cerca de 112 ms de mediana e 126 ms no percentil 95.
+
+Com o vídeo a correr entre Camera e Driver na aplicação, o vermelho reproduzido gerou só um aviso genérico, sem bloquear o avanço. O amarelo apareceu com a cor e o verde reproduzido ficou sem aviso. Estes resultados deixam a paragem automática por semáforo por validar para utilização na pista.
+
 ## Popups e limpeza
 
 Os avisos ficam sobrepostos no canto superior esquerdo do vídeo, com posicionamento absoluto. O aparecimento de um cartão não altera a altura do vídeo, a largura/margem do painel ou a posição dos pedais. Os sensores/piscas mantêm-se à direita e o acelerador mantém a sua posição habitual.
