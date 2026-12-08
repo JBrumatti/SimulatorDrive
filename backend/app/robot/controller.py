@@ -7,9 +7,9 @@ from uuid import uuid4
 
 from ..config import MAX_WHEEL_TARGET
 from .proximity import DEFAULT_PROXIMITY_REFERENCE, ProximityTelemetry
-from .thymio import ACK_TIMEOUT, ThymioLink, connect_tdm
+from .thymio import ACK_TIMEOUT, STARTUP_PROBE_ATTEMPTS, ThymioLink, connect_tdm
 from .turn_signals import SIDES, TurnSignals
-from .horn import HornPlayback
+from .horn import SOUNDS, HornPlayback
 
 logger = logging.getLogger("uvicorn.error").getChild("thymio")
 COMMAND_ATTEMPTS = 6
@@ -104,7 +104,7 @@ class PhysicalController:
             "turnSignal": self.signals.confirmed,
             "turnSignalRequested": self.signals.requested,
             "hornActive": self.horn.active, "hornRequested": self.horn.requested,
-            "hornError": self.horn.error,
+            "hornError": self.horn.error, "hornSound": self.horn.sound,
         }
 
     def arm(self, session) -> bool:
@@ -140,14 +140,14 @@ class PhysicalController:
         self.signals.clear(session)
         self._wake.set()
 
-    def set_horn(self, session, active) -> bool:
-        if type(active) is not bool or self.phase not in ("idle", "arming", "armed"):
+    def set_horn(self, session, active, sound="music") -> bool:
+        if type(active) is not bool or sound not in SOUNDS or self.phase not in ("idle", "arming", "armed"):
             return False
         if self.owner is not None and self.owner is not session:
             return False
         if self.horn.owner is not None and self.horn.owner is not session:
             return False
-        self.horn.request(session, active)
+        self.horn.request(session, active, sound)
         self._wake.set()
         return True
 
@@ -233,7 +233,7 @@ class PhysicalController:
                     link.on_signal = self.signals.acknowledge
                     link.on_horn = self.horn.acknowledge
                     self._epoch = 0
-                    if await link.probe(0) != (0, 0, 0):
+                    if await link.probe(0, STARTUP_PROBE_ATTEMPTS) != (0, 0, 0):
                         raise RuntimeError("O programa local não confirmou alvos a zero.")
                     self.phase = "idle"
                     self.detail = ""

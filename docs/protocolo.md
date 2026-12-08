@@ -21,14 +21,16 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 | `drive` | Driver → servidor | `armId`, `seq`, `throttle` e `steering`. Eixos em `[-1, 1]`. `seq` é inteiro crescente a partir de zero por autorização. Durante `arming`, ambos os eixos têm de ser zero. |
 | `stop` | Driver → servidor | `reason` vale `operator` ou `input-unavailable`. O Driver inclui `inputCause` (`orientation-changed`, `reading-expired`, `page-hidden` ou `focus-lost`) para diagnosticar a perda da entrada. Invalida a autorização e pede alvos a zero. |
 | `turn-signal` | Driver → servidor | `side: "off"`, `"left"`, `"right"` ou `"both"`; requer HTTPS e robô disponível. Não arma marcha nem renova o prazo dos motores. |
-| `horn` | Driver → servidor | `active` booleano; requer HTTPS, Driver e robô disponível. Pede reprodução de P0.wav no microSD ou paragem do áudio, sem armar ou renovar motores. |
+| `horn` | Driver → servidor | `active` booleano e `sound` opcional (`music` por omissão, ou `horn`); requer HTTPS, Driver e robô disponível. Pede a música P0.wav do microSD, a buzina gerada pelo Thymio ou a paragem do áudio, sem armar ou renovar motores. |
+| `high-beam` | Driver → servidor | `active` booleano. Pede para acender ou apagar o flash do telemóvel da Camera (máximos). Não depende do robô nem de HTTPS. |
+| `high-beam-status` | Camera → servidor | `state` é `on`, `off`, `unsupported` ou `failed`: estado real do flash da Camera. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
 | `stop-detection` | Camera → servidor | `captureId`, `active` e `score`. Reporta a deteção local confirmada de um sinal STOP. Apenas a Camera pode enviar este tipo. |
 | `traffic-detection` | Camera → servidor | `captureId`, `seq`, `stop`, `trafficLight` e `crossing`. Estado confirmado de STOP, semáforo e sinal azul de passadeira H7, com renovação periódica. |
 | `video-status` | Driver → servidor | `pairId` e `state` (`playing`, `stalled`, `blocked` ou `failed`). Alimenta o painel local com o estado observado no Driver. O servidor ignora relatórios de uma negociação anterior. |
 | `motion-sample` | Driver → servidor | `seq` crescente e `rotationRate` com `alpha`, `beta` e `gamma` em graus por segundo. Telemetria disponível com o Driver sozinho. |
 | `motion-ack` | Servidor → Driver | `seq` da amostra confirmada e `received` com o total aceite nessa ligação. |
-| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId`, `captureId`, `stopAlert`, `trafficLightAlert`, `trafficLightBlocked`, `crossingAlert` e `robot` com `mode: "thymio"`, `left`, `right`, `stopReason`, `phase` e `detail`. Os alvos são inteiros assinados ou `null` quando não estão confirmados. Só o Driver autorizado recebe `armId`. |
+| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId`, `captureId`, `stopAlert`, `trafficLightAlert`, `trafficLightBlocked`, `crossingAlert`, `highBeam` (`requested` e `state`) e `robot` com `mode: "thymio"`, `left`, `right`, `stopReason`, `phase` e `detail`. Os alvos são inteiros assinados ou `null` quando não estão confirmados. Só o Driver autorizado recebe `armId`. |
 | `error` | Servidor → cliente | `code` como `role-in-use`, `invalid-message` ou `forbidden-message`. Uma recusa recuperável de comando inclui `recoverable: true` e o nome do `command`. |
 
 No teste do giroscópio, o Driver envia apenas amostras novas a até 10 Hz. Cada eixo é um número finito ou `null` e pelo menos um eixo tem valor numérico. A primeira amostra tem confirmação imediata. Depois, o servidor confirma a amostra mais recente no momento de cada atualização, com pelo menos um segundo entre confirmações. O servidor fecha com `1008` após `invalid-message` para um frame inválido ou `forbidden-message` para um tipo ou papel sem autorização.
@@ -89,7 +91,7 @@ no Thymio continuam necessários.
 
 ### Deteção de sinais de trânsito
 
-A Camera usa MediaPipe 0.10.21. O EfficientDet-Lite0 INT8 analisa STOP e semáforos até cinco vezes por segundo com limiar de 0,40. O modelo H7 analisa a placa azul até três vezes por segundo com limiar de 0,56. Cada aviso de presença exige dois fotogramas distintos positivos e desaparece após duas análises negativas. A cor exige duas análises consecutivas na mesma deteção. [Reconhecimento visual](reconhecimento.md).
+A Camera usa MediaPipe 0.10.21. O EfficientDet-Lite0 INT8 analisa STOP e semáforos até cinco vezes por segundo com limiar de 0,40. O modelo H7 analisa a placa azul até três vezes por segundo com limiar de 0,56. Cada aviso de presença exige dois fotogramas distintos positivos e desaparece após duas análises negativas. A cor exige duas leituras iguais nas últimas três análises do mesmo semáforo e tolera até três análises sem deteção. [Reconhecimento visual](reconhecimento.md).
 
 O relatório usa o `captureId` da captura ativa e uma sequência inteira crescente:
 
@@ -254,20 +256,50 @@ cancelam o pedido. O Aseba também cancela no `disarm` e deixa de piscar após
 1 s sem renovação. ACKs de pedidos cancelados não reativam o estado no backend.
 Nada nesta mensagem renova `ticks`, o watchdog dos motores ou a autorização.
 
-## Buzina por microSD
+## Máximos
 
-`{"type":"horn","active":true}` pede `sound.play(0)` no Thymio, que lê
-`P0.wav` na raiz do cartão; `false` pede `sound.play(-1)`. O cartão deve estar em
+O Driver envia `{"type":"high-beam","active":true|false}`. O servidor guarda o
+pedido na sessão e publica-o em `status.highBeam.requested`. A Camera aplica-o à
+faixa de vídeo com `applyConstraints({advanced: [{torch}]})` e responde com
+`high-beam-status`. Esse valor aparece em `status.highBeam.state`.
+
+- Só há tentativa se `getCapabilities().torch` existir. Sem essa capacidade, o
+  estado é `unsupported` e o Driver mostra "Flash indisponível no telemóvel da
+  Camera". Se a restrição falhar ou não ficar aplicada, o estado é `failed`.
+- A Camera confirma o estado a cada 2 s e volta a aplicar o pedido se o flash não
+  coincidir. Alguns Android apagam-no quando a câmara se reconfigura.
+- O Driver só realça o botão com `state: on`.
+- A saída do Driver apaga o pedido. Quando a Camera para a captura ou sai, o
+  estado fica `off` e o pedido mantém-se. Ao reativar a câmara, o flash volta a
+  acender. Sem captura ativa, os relatórios atrasados contam como `off`.
+- Os máximos não tocam no robô, no `armId` nem no watchdog.
+
+## Buzina e música
+
+`{"type":"horn","active":true,"sound":"horn"}` pede a buzina: o firmware toca
+dois toques com `sound.freq(440, 15)` e `sound.freq(440, 21)`, sobre uma onda
+quadrada definida com `sound.wave` no arranque. Não precisa de cartão. O
+`timer0` controla os toques e confirma o fim ao fim de 0,76 s; `sound.finished`
+só conta para a música. Cada pedido com `sound: "horn"` usa uma sequência nova,
+por isso um toque durante o som recomeça-o.
+
+`{"type":"horn","active":true}` (ou `"sound":"music"`) pede `sound.play(0)` no
+Thymio, que lê `P0.wav` na raiz do cartão; `false` para qualquer som
+(`sound.play(-1)`; um toque da buzina já iniciado termina sozinho em até 0,35 s). Há um só canal: um pedido novo
+substitui o anterior, e a música interrompida não retoma. Durante 200 ms após um
+pedido, o firmware ignora `sound.finished`, que pode vir do som interrompido. O cartão deve estar em
 FAT32 e o WAV deve ser mono, PCM unsigned de 8 bits a 8000 Hz. O original MP3
 permanece no computador. O backend não envia nem copia áudio por TDM.
 
 `robot.hornRequested` e `hornActive` são booleanos: pedido e reprodução
 confirmada pelo comando. `hornError` vale `null`, `sd-missing` (cartão ausente)
-ou `unconfirmed` (sem confirmação durante mais de 1 s). Servidores antigos sem
+ou `unconfirmed` (sem confirmação durante mais de 1 s). `hornSound` vale `music`,
+`horn` ou `null` e indica o som pedido; o erro `sd-missing` só ocorre na música.
+Sem `hornSound`, o Driver desativa o botão da buzina. Servidores antigos sem
 estes campos mantêm o botão desativado. Só Driver pode comandar; outra sessão
 não pode controlar áudio pertencente a uma sessão em uso.
 
-`sd_horn` tem canal alto/baixo, sequência e `active` (0/1). `sd_horn_ack` inclui
+`sd_horn` tem canal alto/baixo, sequência e `active` (0 parar, 1 música, 2 buzina). `sd_horn_ack` inclui
 os mesmos canal/seq, estado 0/1 e erro 0/1 (sem erro/sem cartão). ACK separado
 das confirmações dos motores. O envio TDM tem limite de 30 ms e não espera pelo
 ACK físico no caminho dos motores. O pedido renova a validade a cada 250 ms,

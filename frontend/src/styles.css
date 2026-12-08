@@ -422,7 +422,8 @@ body:has(.is-fullscreen) { overflow: hidden; }
 .drive-buttons .pedal-brake { justify-self: start; }
 .drive-buttons .pedal-accelerator { justify-self: end; }
 .drive-buttons .pedal[aria-pressed="true"] { box-shadow: inset 0 0 0 3px currentColor; }
-.drive-buttons .horn-button { justify-self: center; width: 3.5rem; min-height: 3.5rem; padding: 0.7rem; border: 1px solid #ffffff65; border-radius: 50%; background: #fffffff0; box-shadow: 0 3px 14px #0003; }
+.drive-buttons .horn-buttons { justify-self: center; display: flex; gap: 0.6rem; }
+.drive-buttons .horn-button { width: 3.5rem; min-height: 3.5rem; padding: 0.7rem; border: 1px solid #ffffff65; border-radius: 50%; background: #fffffff0; box-shadow: 0 3px 14px #0003; }
 .drive-buttons .horn-button svg { width: 1.5rem; height: 1.5rem; }
 .drive-buttons .horn-button[aria-busy="true"] { border: 2px dashed #ffbf00; }
 .drive-buttons .horn-button[aria-pressed="true"], .drive-buttons .horn-button[data-playing="true"] { background: #ffbf00; }

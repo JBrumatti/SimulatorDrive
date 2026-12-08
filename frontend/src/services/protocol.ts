@@ -1,5 +1,9 @@
 import { TRAFFIC_LIGHT_COLORS, type TrafficDetection, type TrafficLightColor } from "./trafficVision";
 
+export type HornSound = "music" | "horn";
+export type HighBeamState = "on" | "off" | "unsupported" | "failed";
+export interface HighBeam { requested: boolean; state: HighBeamState }
+
 export const SESSION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const ROLE_LABELS = { driver: "Driver", camera: "Camera" } as const;
 export type Role = keyof typeof ROLE_LABELS;
@@ -25,6 +29,7 @@ export interface SessionStatus {
   trafficLightAlert: TrafficLightAlert | null;
   trafficLightBlocked: boolean;
   crossingAlert: CrossingAlert | null;
+  highBeam?: HighBeam;
   armId?: string;
   robot: {
     mode: "thymio";
@@ -38,6 +43,7 @@ export interface SessionStatus {
     hornActive?: boolean;
     hornRequested?: boolean;
     hornError?: "sd-missing" | "unconfirmed" | null;
+    hornSound?: HornSound | null;
   };
 }
 
@@ -59,7 +65,8 @@ export type StopReason = "operator" | "input-unavailable";
 export type InputLoss = "orientation-changed" | "reading-expired" | "page-hidden" | "focus-lost";
 
 export type ControlCommand =
-  | { type: "horn"; active: boolean }
+  | { type: "horn"; active: boolean; sound?: HornSound }
+  | { type: "high-beam"; active: boolean }
   | { type: "turn-signal"; side: TurnSignal }
   | { type: "arm"; control: "pedals" }
   | { type: "drive"; armId: string; seq: number; throttle: number; steering: number }
@@ -105,6 +112,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function isHighBeam(value: unknown): value is HighBeam {
+  return isRecord(value) && typeof value.requested === "boolean"
+    && ["on", "off", "unsupported", "failed"].includes(value.state as string);
+}
+
 function isStatus(message: Record<string, unknown>): message is SessionStatus & Record<string, unknown> {
   const { robot } = message;
   return message.type === "status"
@@ -117,6 +129,7 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && (message.trafficLightAlert == null || isTrafficLightAlert(message.trafficLightAlert))
     && (message.trafficLightBlocked === undefined || typeof message.trafficLightBlocked === "boolean")
     && (message.crossingAlert == null || isCrossingAlert(message.crossingAlert))
+    && (message.highBeam === undefined || isHighBeam(message.highBeam))
     && (message.armId === undefined || typeof message.armId === "string")
     && isRecord(robot)
     && robot.mode === "thymio"
@@ -130,7 +143,8 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && (robot.turnSignalRequested === undefined || ["off", "left", "right", "both"].includes(robot.turnSignalRequested as string))
     && (robot.hornActive === undefined || typeof robot.hornActive === "boolean")
     && (robot.hornRequested === undefined || typeof robot.hornRequested === "boolean")
-    && (robot.hornError == null || ["sd-missing", "unconfirmed"].includes(robot.hornError as string));
+    && (robot.hornError == null || ["sd-missing", "unconfirmed"].includes(robot.hornError as string))
+    && (robot.hornSound == null || ["music", "horn"].includes(robot.hornSound as string));
 }
 
 function isStopAlert(value: unknown): value is StopAlert {

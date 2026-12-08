@@ -1,6 +1,8 @@
 """Playback lease with a stable request sequence, independent of motor commands."""
 from time import monotonic
 
+SOUNDS = {"music": 1, "horn": 2}
+
 
 class HornPlayback:
     def __init__(self, changed, clock=monotonic):
@@ -9,17 +11,23 @@ class HornPlayback:
         self.owner = None
         self.requested = False
         self.active = False
+        self.sound = None
         self.error = None
         self.seq = 0
         self.next_send = float("inf")
         self.last_ack = None
         self.requested_at = None
 
-    def request(self, owner, active):
-        if self.requested == active and (not active or self.owner is owner):
+    def request(self, owner, active, sound="music"):
+        if sound not in SOUNDS:
+            raise ValueError(sound)
+        if not active and not self.requested:
+            return
+        if active and self.requested and self.owner is owner and self.sound == sound == "music":
             return
         self.owner = owner if active else None
         self.requested = active
+        self.sound = sound if active else None
         self.active = False
         self.error = None
         self.seq = (self.seq + 1) % 32768
@@ -42,6 +50,7 @@ class HornPlayback:
         if not self.active:
             self.requested = False
             self.owner = None
+            self.sound = None
             self.next_send = float("inf")
         if (self.requested, self.active, self.error) != before:
             self.changed()
@@ -58,7 +67,7 @@ class HornPlayback:
 
     def packet(self):
         self.next_send = self.clock() + 0.25
-        return self.seq, int(self.requested)
+        return self.seq, SOUNDS[self.sound] if self.requested else 0
 
     def unavailable(self):
         self.clear()

@@ -5,8 +5,9 @@ import { PedalButton } from "../components/PedalButton";
 import { ProximityPanel } from "../components/ProximityPanel";
 import { AlertOverlay } from "../components/AlertOverlay";
 import { HornButton } from "../components/HornButton";
+import { HighBeamButton } from "../components/HighBeamButton";
 import type { TiltDrive } from "../hooks/useTiltDrive";
-import type { ReceivedSensors, ReportPlayback, SessionStatus, TurnSignal } from "../services/protocol";
+import type { HighBeam, HornSound, ReceivedSensors, ReportPlayback, SessionStatus, TurnSignal } from "../services/protocol";
 import type { ReceivedVideo, VideoFailure } from "../services/webrtc";
 
 function showTrafficLightHold(status: SessionStatus): string | undefined {
@@ -19,16 +20,31 @@ function showTrafficLightHold(status: SessionStatus): string | undefined {
   return "A aguardar verde no semáforo da aproximação.";
 }
 
-function PedalControls({ tilt, robot, onHorn, hornEnabled, hornError }: {
-  tilt: TiltDrive; robot: SessionStatus["robot"]; onHorn: (active: boolean) => boolean;
+const HIGH_BEAM_NOTICES = {
+  unsupported: "Flash indisponível no telemóvel da Camera.",
+  failed: "Não foi possível acender o flash da Camera.",
+};
+
+function PedalControls({ tilt, robot, onHorn, hornEnabled, hornError, highBeam, highBeamEnabled, onHighBeam }: {
+  tilt: TiltDrive; robot: SessionStatus["robot"]; onHorn: (active: boolean, sound: HornSound) => boolean;
   hornEnabled: boolean; hornError: string | null;
+  highBeam?: HighBeam; highBeamEnabled: boolean; onHighBeam: (active: boolean) => boolean;
 }) {
   const controlError = tilt.error ?? (robot.phase === "unavailable" ? "Thymio indisponível. Verifica a ligação no computador."
     : robot.phase === "unconfirmed" ? "Paragem sem confirmação."
     : robot.phase === "armed" && tilt.phase === "idle" ? "Thymio em uso noutra sessão." : null);
   const audioError = hornError ?? (robot.hornError === "sd-missing" ? "Cartão microSD não detetado."
-    : robot.hornError === "unconfirmed" ? "Buzina sem confirmação. Tenta novamente." : null);
-  const notice = controlError ?? audioError;
+    : robot.hornError === "unconfirmed" ? "Som sem confirmação. Tenta novamente." : null);
+  // Servidores sem hornSound só sabem tocar a música.
+  const playing = robot.hornSound ?? (robot.hornRequested ? "music" : null);
+  const soundProps = (sound: HornSound) => ({
+    sound, requested: (robot.hornRequested ?? false) && playing === sound,
+    active: (robot.hornActive ?? false) && playing === sound,
+    enabled: hornEnabled && (sound === "music" || robot.hornSound !== undefined), onChange: onHorn,
+  });
+  const beamError = highBeam && (highBeam.state === "unsupported"
+    || (highBeam.requested && highBeam.state === "failed")) ? HIGH_BEAM_NOTICES[highBeam.state as "unsupported" | "failed"] : null;
+  const notice = controlError ?? audioError ?? beamError;
   const needsActivation = tilt.input !== "on";
   const needsOrientation = !needsActivation && !tilt.hasReading && !notice;
 
@@ -46,8 +62,12 @@ function PedalControls({ tilt, robot, onHorn, hornEnabled, hornError }: {
         <PedalButton label="Travão / Ré" pedal="brake" pressed={tilt.pedals.brakeHeld}
           disabled={!tilt.canUsePedals}
           onPress={() => tilt.pressPedal("brake")} onRelease={() => tilt.releasePedal("brake")} />
-        <HornButton requested={robot.hornRequested ?? false} active={robot.hornActive ?? false}
-          enabled={hornEnabled} onChange={onHorn} />
+        <div className="horn-buttons">
+          <HornButton {...soundProps("horn")} />
+          <HornButton {...soundProps("music")} />
+          {highBeam && <HighBeamButton highBeam={highBeam} onChange={onHighBeam}
+            enabled={highBeamEnabled && (highBeam.state !== "unsupported" || highBeam.requested)} />}
+        </div>
         <PedalButton label="Acelerador" pedal="accelerator" pressed={tilt.pedals.acceleratorHeld}
           disabled={!tilt.canUsePedals}
           onPress={() => tilt.pressPedal("accelerator")} onRelease={() => tilt.releasePedal("accelerator")} />
@@ -56,7 +76,7 @@ function PedalControls({ tilt, robot, onHorn, hornEnabled, hornError }: {
   );
 }
 
-export function DriverMode({ tilt, sensors, video, videoFailure, reportPlayback, setTurnSignal, signalError, setHorn, hornError, ...session }:
+export function DriverMode({ tilt, sensors, video, videoFailure, reportPlayback, setTurnSignal, signalError, setHorn, hornError, setHighBeam, ...session }:
   SessionViewProps & {
     tilt: TiltDrive;
     sensors: ReceivedSensors | null;
@@ -65,8 +85,9 @@ export function DriverMode({ tilt, sensors, video, videoFailure, reportPlayback,
     reportPlayback: ReportPlayback;
     setTurnSignal: (side: TurnSignal) => boolean;
     signalError: string | null;
-    setHorn: (active: boolean) => boolean;
+    setHorn: (active: boolean, sound: HornSound) => boolean;
     hornError: string | null;
+    setHighBeam: (active: boolean) => boolean;
   }) {
   const status = session.connection.phase === "connected" ? session.connection.status : null;
 
@@ -76,6 +97,8 @@ export function DriverMode({ tilt, sensors, video, videoFailure, reportPlayback,
         <>
           <FullscreenView role="driver" title="Visão da câmara"
             controls={<PedalControls tilt={tilt} robot={status.robot} onHorn={setHorn} hornError={hornError}
+              highBeam={status.highBeam} onHighBeam={setHighBeam}
+              highBeamEnabled={status.cameraConnected || (status.highBeam?.requested ?? false)}
               hornEnabled={status.robot.hornActive !== undefined && (status.robot.phase === "idle"
                 || (status.armId !== undefined && (status.robot.phase === "armed" || status.robot.phase === "arming")))} />}>
             <VideoPanel video={video} cameraConnected={status.cameraConnected}
