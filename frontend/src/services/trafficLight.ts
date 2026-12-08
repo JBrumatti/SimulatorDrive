@@ -29,30 +29,58 @@ export function readTrafficLights(video: HTMLVideoElement): () => PaperLight[] {
   };
 }
 
-function overlaps(a: TrafficLightBox, b: TrafficLightBox): boolean {
-  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
-  return width > 0 && height > 0 && width * height >= 0.55 * Math.min(a.width * a.height, b.width * b.height);
+// Same printed light when the centre moved less than half the box.
+function sameLight(a: TrafficLightBox, b: TrafficLightBox): boolean {
+  const dx = Math.abs(a.x + a.width / 2 - (b.x + b.width / 2));
+  const dy = Math.abs(a.y + a.height / 2 - (b.y + b.height / 2));
+  return dx <= 0.5 * Math.max(a.width, b.width) && dy <= 0.5 * Math.max(a.height, b.height);
 }
 
-// A colour is reported once two analyses of distinct frames read it on the same light.
+const WINDOW = 3;
+const MAX_MISSES = 3;
+
+// A colour is confirmed when two of the last three analyses of the same light read it.
+// A single different reading does not change it, and up to three analyses without the
+// light (a hand over the sheet, a blurred frame) keep the confirmed colour.
 export function trackTrafficLight() {
   let box: TrafficLightBox | undefined;
+  let size = 0;
+  let score = 0;
   let trackId = 0;
-  let previous: TrafficLightColor | null = null;
+  let misses = 0;
+  let history: (TrafficLightColor | null)[] = [];
+  let confirmed: TrafficLightColor | null = null;
 
-  return (candidate?: PaperLight): TrafficLightReading | null => {
+  const reading = (): (TrafficLightReading & { score: number }) | null =>
+    confirmed && box ? { color: confirmed, box, size, trackId, score } : null;
+
+  function reset() {
+    history = [];
+    confirmed = null;
+    box = undefined;
+  }
+
+  function track(candidate?: PaperLight): (TrafficLightReading & { score: number }) | null {
     if (!candidate) {
-      previous = null;
-      return null;
+      misses++;
+      if (misses > MAX_MISSES) {
+        reset();
+        return null;
+      }
+      history = [...history, null].slice(-WINDOW);
+      return reading();
     }
-    if (!box || !overlaps(box, candidate.box)) {
+    if (!box || !sameLight(box, candidate.box)) {
       trackId++;
-      previous = null;
+      history = [];
+      confirmed = null;
     }
-    box = candidate.box;
-    const stable = candidate.color === previous;
-    previous = candidate.color;
-    return stable ? { color: candidate.color, box, size: candidate.size, trackId } : null;
-  };
+    misses = 0;
+    ({ box, size, score } = candidate);
+    history = [...history, candidate.color].slice(-WINDOW);
+    if (history.filter((color) => color === candidate.color).length >= 2) confirmed = candidate.color;
+    return reading();
+  }
+
+  return Object.assign(track, { reset });
 }

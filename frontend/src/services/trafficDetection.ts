@@ -239,14 +239,14 @@ export function startTrafficDetection(video: HTMLVideoElement, {
       const candidate = selectTrafficLight(lights);
       const reading = trackLight(candidate);
       const presence = light.update(nextLight > 0 || lights.length > 0);
-      latestLight = reading && candidate ? { score: candidate.score, ...reading }
-        : presence ? { score: Math.max(nextLight, candidate?.score ?? 0) || latestLight?.score || COCO_THRESHOLD } : null;
+      latestLight = reading
+        ?? (presence ? { score: Math.max(nextLight, candidate?.score ?? 0) || latestLight?.score || COCO_THRESHOLD } : null);
       publish();
     },
     onClear: () => {
       stop.clear();
       light.clear();
-      trackLight();
+      trackLight.reset();
       stopScore = 0;
       latestLight = null;
       publish();
