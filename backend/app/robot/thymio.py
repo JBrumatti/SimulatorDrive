@@ -155,20 +155,22 @@ class ThymioLink:
             if not future.done():
                 future.set_result(tuple(data[3:]))
 
-    async def send_signal(self, seq: int, side: int):
-        # Robot ACK arrives via the listener; never wait for it ahead of motors.
-        error = await asyncio.wait_for(
-            self.node.send_events({"sd_signal": [*self.channel, seq, side]}), timeout=0.03,
-        )
+    async def _send_unconfirmed(self, name: str, data: list[int]):
+        # O ACK do robô chega pelo listener; nunca esperar por ele à frente dos motores.
+        try:
+            error = await asyncio.wait_for(self.node.send_events({name: [*self.channel, *data]}), timeout=0.03)
+        except asyncio.TimeoutError as timeout:
+            # Em Python 3.10, asyncio.TimeoutError não é TimeoutError: sem esta conversão,
+            # um envio lento de buzina ou piscas cortava a ligação ao Thymio.
+            raise TimeoutError(f"O TDM local não aceitou {name} em 30 ms.") from timeout
         if error is not None:
-            raise RuntimeError(f"Evento sd_signal recusado pelo TDM: {error}")
+            raise RuntimeError(f"Evento {name} recusado pelo TDM: {error}")
+
+    async def send_signal(self, seq: int, side: int):
+        await self._send_unconfirmed("sd_signal", [seq, side])
 
     async def send_horn(self, seq: int, active: int):
-        error = await asyncio.wait_for(
-            self.node.send_events({"sd_horn": [*self.channel, seq, active]}), timeout=0.03,
-        )
-        if error is not None:
-            raise RuntimeError(f"Evento sd_horn recusado pelo TDM: {error}")
+        await self._send_unconfirmed("sd_horn", [seq, active])
 
     async def probe(self, seq: int, attempts: int = PROBE_ATTEMPTS):
         # A consulta é idempotente. Uma resposta perdida com o robô

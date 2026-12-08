@@ -32,6 +32,7 @@ function PedalControls({ tilt, robot, onHorn, hornEnabled, hornError, highBeam, 
 }) {
   const controlError = tilt.error ?? (robot.phase === "unavailable" ? "Thymio indisponível. Verifica a ligação no computador."
     : robot.phase === "unconfirmed" ? "Paragem sem confirmação."
+    : robot.phase === "idle" && robot.stopReason === "arm-unconfirmed" ? "Autorização sem confirmação. Tenta novamente."
     : robot.phase === "armed" && tilt.phase === "idle" ? "Thymio em uso noutra sessão." : null);
   const audioError = hornError ?? (robot.hornError === "sd-missing" ? "Cartão microSD não detetado."
     : robot.hornError === "unconfirmed" ? "Som sem confirmação. Tenta novamente." : null);

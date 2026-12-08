@@ -41,7 +41,7 @@ Exemplo de comando:
 {"type":"drive","armId":"identificador-do-servidor","seq":42,"throttle":0.6,"steering":-0.2}
 ```
 
-O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 25 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O Driver aguarda `robot.phase: "armed"` antes de enviar eixos diferentes de zero. Essa fase confirma que o Thymio aceitou armar com ambos os alvos a zero.
+O backend rejeita valores fora da gama, comandos de papéis indevidos, autorizações expiradas e números de sequência repetidos ou antigos. O prazo de 300 ms começa quando a autorização é concedida e renova a cada comando válido recebido, usando o relógio monotónico do servidor. O browser envia o valor mais recente a 25 Hz, suspende envios sob acumulação de dados e limpa a autorização local ao parar ou perder a ligação. O Driver aguarda `robot.phase: "armed"` antes de enviar eixos diferentes de zero. Essa fase confirma que o Thymio aceitou armar com ambos os alvos a zero. Se o Thymio não confirmar a autorização em 180 ms, o robô volta a `idle` com `stopReason: "arm-unconfirmed"`, sem recarregar o programa. O Driver mostra "Autorização sem confirmação. Tenta novamente." e o próximo gesto pede uma autorização nova.
 
 `throttle > 0` corresponde a avanço e `throttle < 0` a marcha atrás.
 A direção positiva pede curva à direita: a roda esquerda (exterior) mantém
@@ -301,7 +301,7 @@ não pode controlar áudio pertencente a uma sessão em uso.
 
 `sd_horn` tem canal alto/baixo, sequência e `active` (0 parar, 1 música, 2 buzina). `sd_horn_ack` inclui
 os mesmos canal/seq, estado 0/1 e erro 0/1 (sem erro/sem cartão). ACK separado
-das confirmações dos motores. O envio TDM tem limite de 30 ms e não espera pelo
+das confirmações dos motores. O envio TDM tem limite de 30 ms (o mesmo dos piscas); um envio que exceda o limite é registado e repetido no ciclo seguinte, sem cortar a ligação ao Thymio, e não espera pelo
 ACK físico no caminho dos motores. O pedido renova a validade a cada 250 ms,
 mantendo **a mesma sequência**, para não reiniciar a música. O fim natural
 (`sound.finished`) confirma estado zero; não existe repetição automática.

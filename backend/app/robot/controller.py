@@ -256,7 +256,7 @@ class PhysicalController:
                 self._clear_motion()
                 self.phase = "unconfirmed" if was_moving else "unavailable"
                 self.targets = None
-                self.detail = str(error) or "O Thymio deixou de responder dentro do prazo."
+                self.detail = str(error) or f"O Thymio deixou de responder dentro do prazo ({type(error).__name__})."
                 if was_moving and not self.stop_reason:
                     self.stop_reason = "thymio-link-lost"
                 logger.warning("Thymio indisponível: %s", self.detail)
@@ -344,7 +344,19 @@ class PhysicalController:
                 self._seq = 0
                 if self._epoch > 32767:
                     raise RuntimeError("É necessário reiniciar o canal TDM antes de armar.")
-                ack = await self._confirm(link, "sd_arm", [self._epoch], (1, self._epoch, 0))
+                try:
+                    ack = await self._confirm(link, "sd_arm", [self._epoch], (1, self._epoch, 0))
+                except TimeoutError as error:
+                    # As rodas só se mexem com sd_drive confirmado; se a autorização chegou,
+                    # o watchdog do robô desarma-a em 0,3 s. Não é preciso recarregar o programa.
+                    if self.phase == "arming":
+                        logger.warning("Autorização sem confirmação: %s", error)
+                        self._clear_motion()
+                        self.phase = "idle"
+                        self.stop_reason = "arm-unconfirmed"
+                        self.detail = "Autorização sem confirmação. Tenta novamente."
+                        self.changed()
+                    continue
                 if self.phase != "arming":
                     continue
                 if ack != (self._epoch, 0, 0):
