@@ -2,16 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import { ConnectionStatus, type SessionViewProps } from "../components/ConnectionStatus";
 import { FullscreenView } from "../components/FullscreenView";
 import { startTrafficDetection, type TrafficDetectorState } from "../services/trafficDetection";
-import type { ReportTrafficDetection } from "../services/protocol";
+import type { HighBeamState, ReportTrafficDetection } from "../services/protocol";
+import { applyTorch, torchState } from "../services/torch";
+
+// Alguns Android apagam o flash quando a câmara se reconfigura; confirma periodicamente.
+const TORCH_CHECK_MS = 2000;
 import { VIDEO_FAILURE_MESSAGES, type VideoFailure } from "../services/webrtc";
 
-function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFailure, captureId, reportTrafficDetection }: {
+function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFailure, captureId, reportTrafficDetection,
+  highBeamRequested, reportHighBeam }: {
   changeCamera: (stream: MediaStream | null) => boolean;
   driverConnected: boolean;
   cameraStreaming: boolean;
   videoFailure: VideoFailure | null;
   captureId: string | null;
   reportTrafficDetection: ReportTrafficDetection;
+  highBeamRequested: boolean;
+  reportHighBeam: (state: HighBeamState) => void;
 }) {
   const preview = useRef<HTMLVideoElement>(null);
   const capture = useRef<MediaStream | null>(null);
@@ -21,6 +28,7 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
   const [error, setError] = useState<string | null>(null);
   const [detectorState, setDetectorState] = useState<TrafficDetectorState>("loading");
   const [crossingState, setCrossingState] = useState<TrafficDetectorState>("loading");
+  const [lightState, setLightState] = useState<TrafficDetectorState>("loading");
 
   useEffect(() => () => {
     requestGeneration.current += 1;
@@ -41,8 +49,28 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
       onChange: (detection) => reportTrafficDetection(captureId, detection),
       onState: setDetectorState,
       onCrossingState: setCrossingState,
+      onLightState: setLightState,
     });
   }, [stream, captureId, reportTrafficDetection]);
+
+  useEffect(() => {
+    const track = stream?.getVideoTracks()[0];
+    if (!track) return;
+    let active = true;
+    let busy = false;
+    async function sync() {
+      if (busy || !track) return;
+      busy = true;
+      const current = torchState(track);
+      const wanted = highBeamRequested ? "on" : "off";
+      const state = current === wanted || current === "unsupported" ? current : await applyTorch(track, highBeamRequested);
+      busy = false;
+      if (active) reportHighBeam(state);
+    }
+    void sync();
+    const timer = window.setInterval(sync, TORCH_CHECK_MS);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [stream, highBeamRequested, reportHighBeam]);
 
   function stopCamera() {
     const current = capture.current;
@@ -106,13 +134,13 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
           {stream ? "Desativar câmara" : requesting ? "A pedir acesso à câmara…" : "Ativar câmara"}
         </button>
         {videoFailure && <p className="error" role="alert">{VIDEO_FAILURE_MESSAGES[videoFailure]}</p>}
-        {stream && (detectorState !== "ready" || crossingState === "unavailable") && <div>
+        {stream && (detectorState !== "ready" || crossingState === "unavailable" || lightState === "unavailable") && <div>
           {detectorState !== "ready" && <p className={detectorState === "unavailable" ? "error" : "hint"}
             role={detectorState === "unavailable" ? "alert" : "status"}>
-            {detectorState === "unavailable" ? "Reconhecimento de STOP e semáforos indisponível"
-              : "A iniciar reconhecimento de trânsito…"}
+            {detectorState === "unavailable" ? "Reconhecimento de STOP indisponível" : "A iniciar reconhecimento de STOP…"}
           </p>}
           {crossingState === "unavailable" && <p className="error" role="status">Reconhecimento de passadeira indisponível</p>}
+          {lightState === "unavailable" && <p className="hint" role="status">A usar o detetor de semáforo em papel.</p>}
         </div>}
       </div>
     }>
@@ -131,10 +159,11 @@ function CameraCapture({ changeCamera, driverConnected, cameraStreaming, videoFa
   );
 }
 
-export function CameraMode({ changeCamera, videoFailure, reportTrafficDetection, ...session }: SessionViewProps & {
+export function CameraMode({ changeCamera, videoFailure, reportTrafficDetection, reportHighBeam, ...session }: SessionViewProps & {
   changeCamera: (stream: MediaStream | null) => boolean;
   videoFailure: VideoFailure | null;
   reportTrafficDetection: ReportTrafficDetection;
+  reportHighBeam: (state: HighBeamState) => void;
 }) {
   return (
     <ConnectionStatus {...session} role="camera" compact>
@@ -142,7 +171,8 @@ export function CameraMode({ changeCamera, videoFailure, reportTrafficDetection,
         <CameraCapture changeCamera={changeCamera} videoFailure={videoFailure}
           captureId={session.connection.status.captureId} reportTrafficDetection={reportTrafficDetection}
           driverConnected={session.connection.status.driverConnected}
-          cameraStreaming={session.connection.status.cameraStreaming} />
+          cameraStreaming={session.connection.status.cameraStreaming}
+          highBeamRequested={session.connection.status.highBeam?.requested ?? false} reportHighBeam={reportHighBeam} />
       )}
     </ConnectionStatus>
   );

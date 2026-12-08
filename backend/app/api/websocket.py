@@ -9,7 +9,7 @@ from ..session.manager import Session, SessionManager
 from ..video.preview import PreviewRelay
 from ..video.signaling import parse_signal
 from .protocol import (
-    CLIENT_ROLES, ROLES, SESSION_ID_PATTERN, VIDEO_STATES, decode_client_message, parse_drive, parse_motion_sample,
+    CLIENT_ROLES, HIGH_BEAM_STATES, ROLES, SESSION_ID_PATTERN, VIDEO_STATES, decode_client_message, parse_drive, parse_motion_sample,
     parse_stop_detection, parse_traffic_detection,
 )
 
@@ -119,6 +119,16 @@ async def receive_messages(
             )
             if error is not None:
                 return error
+            continue
+        if kind == "high-beam":
+            if type(message.get("active")) is not bool:
+                return "invalid-message"
+            session.set_high_beam(message["active"])
+            continue
+        if kind == "high-beam-status":
+            if message.get("state") not in HIGH_BEAM_STATES:
+                return "invalid-message"
+            session.report_high_beam(message["state"])
             continue
         if kind == "camera-status":
             streaming = message.get("streaming")

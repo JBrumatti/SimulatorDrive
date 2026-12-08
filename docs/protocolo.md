@@ -22,13 +22,15 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 | `stop` | Driver → servidor | `reason` vale `operator` ou `input-unavailable`. O Driver inclui `inputCause` (`orientation-changed`, `reading-expired`, `page-hidden` ou `focus-lost`) para diagnosticar a perda da entrada. Invalida a autorização e pede alvos a zero. |
 | `turn-signal` | Driver → servidor | `side: "off"`, `"left"`, `"right"` ou `"both"`; requer HTTPS e robô disponível. Não arma marcha nem renova o prazo dos motores. |
 | `horn` | Driver → servidor | `active` booleano e `sound` opcional (`music` por omissão, ou `horn`); requer HTTPS, Driver e robô disponível. Pede a música P0.wav do microSD, a buzina gerada pelo Thymio ou a paragem do áudio, sem armar ou renovar motores. |
+| `high-beam` | Driver → servidor | `active` booleano. Pede para acender ou apagar o flash do telemóvel da Camera (máximos). Não depende do robô nem de HTTPS. |
+| `high-beam-status` | Camera → servidor | `state` é `on`, `off`, `unsupported` ou `failed`: estado real do flash da Camera. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
 | `stop-detection` | Camera → servidor | `captureId`, `active` e `score`. Reporta a deteção local confirmada de um sinal STOP. Apenas a Camera pode enviar este tipo. |
 | `traffic-detection` | Camera → servidor | `captureId`, `seq`, `stop`, `trafficLight` e `crossing`. Estado confirmado de STOP, semáforo e sinal azul de passadeira H7, com renovação periódica. |
 | `video-status` | Driver → servidor | `pairId` e `state` (`playing`, `stalled`, `blocked` ou `failed`). Alimenta o painel local com o estado observado no Driver. O servidor ignora relatórios de uma negociação anterior. |
 | `motion-sample` | Driver → servidor | `seq` crescente e `rotationRate` com `alpha`, `beta` e `gamma` em graus por segundo. Telemetria disponível com o Driver sozinho. |
 | `motion-ack` | Servidor → Driver | `seq` da amostra confirmada e `received` com o total aceite nessa ligação. |
-| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId`, `captureId`, `stopAlert`, `trafficLightAlert`, `trafficLightBlocked`, `crossingAlert` e `robot` com `mode: "thymio"`, `left`, `right`, `stopReason`, `phase` e `detail`. Os alvos são inteiros assinados ou `null` quando não estão confirmados. Só o Driver autorizado recebe `armId`. |
+| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId`, `captureId`, `stopAlert`, `trafficLightAlert`, `trafficLightBlocked`, `crossingAlert`, `highBeam` (`requested` e `state`) e `robot` com `mode: "thymio"`, `left`, `right`, `stopReason`, `phase` e `detail`. Os alvos são inteiros assinados ou `null` quando não estão confirmados. Só o Driver autorizado recebe `armId`. |
 | `error` | Servidor → cliente | `code` como `role-in-use`, `invalid-message` ou `forbidden-message`. Uma recusa recuperável de comando inclui `recoverable: true` e o nome do `command`. |
 
 No teste do giroscópio, o Driver envia apenas amostras novas a até 10 Hz. Cada eixo é um número finito ou `null` e pelo menos um eixo tem valor numérico. A primeira amostra tem confirmação imediata. Depois, o servidor confirma a amostra mais recente no momento de cada atualização, com pelo menos um segundo entre confirmações. O servidor fecha com `1008` após `invalid-message` para um frame inválido ou `forbidden-message` para um tipo ou papel sem autorização.
@@ -253,6 +255,24 @@ O comando interno de paragem, a paragem automática, a saída do Driver, o encer
 cancelam o pedido. O Aseba também cancela no `disarm` e deixa de piscar após
 1 s sem renovação. ACKs de pedidos cancelados não reativam o estado no backend.
 Nada nesta mensagem renova `ticks`, o watchdog dos motores ou a autorização.
+
+## Máximos
+
+O Driver envia `{"type":"high-beam","active":true|false}`. O servidor guarda o
+pedido na sessão e publica-o em `status.highBeam.requested`. A Camera aplica-o à
+faixa de vídeo com `applyConstraints({advanced: [{torch}]})` e responde com
+`high-beam-status`. Esse valor aparece em `status.highBeam.state`.
+
+- Só há tentativa se `getCapabilities().torch` existir. Sem essa capacidade, o
+  estado é `unsupported` e o Driver mostra "Flash indisponível no telemóvel da
+  Camera". Se a restrição falhar ou não ficar aplicada, o estado é `failed`.
+- A Camera confirma o estado a cada 2 s e volta a aplicar o pedido se o flash não
+  coincidir. Alguns Android apagam-no quando a câmara se reconfigura.
+- O Driver só realça o botão com `state: on`.
+- A saída do Driver apaga o pedido. Quando a Camera para a captura ou sai, o
+  estado fica `off` e o pedido mantém-se. Ao reativar a câmara, o flash volta a
+  acender. Sem captura ativa, os relatórios atrasados contam como `off`.
+- Os máximos não tocam no robô, no `armId` nem no watchdog.
 
 ## Buzina e música
 

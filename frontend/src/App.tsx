@@ -4,7 +4,7 @@ import { useTiltDrive } from "./hooks/useTiltDrive";
 import { CameraMode } from "./pages/CameraMode";
 import { DriverMode } from "./pages/DriverMode";
 import { Home } from "./pages/Home";
-import { parseServerMessage, toPreviewSignal, type ControlCommand, type ReportPlayback, type ReportTrafficDetection, type ReceivedSensors, type Role } from "./services/protocol";
+import { parseServerMessage, toPreviewSignal, type ControlCommand, type ReportPlayback, type HighBeamState, type ReportTrafficDetection, type ReceivedSensors, type Role } from "./services/protocol";
 import { connectSession } from "./services/websocket";
 import { createVideoPeer, type ReceivedVideo, type VideoFailure } from "./services/webrtc";
 
@@ -39,6 +39,10 @@ export function App() {
     if (socket?.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify({ type: "video-status", pairId, state }));
     }
+  }, []);
+  const reportHighBeam = useCallback((state: HighBeamState) => {
+    const socket = activeSocket.current;
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "high-beam-status", state }));
   }, []);
   const reportTrafficDetection = useCallback<ReportTrafficDetection>((captureId, detection) => {
     const socket = activeSocket.current;
@@ -222,9 +226,10 @@ export function App() {
     <div className="app">
       <main className="workspace">
         {!session ? <Home onJoin={join} /> : selection?.role === "camera"
-          ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure}
+          ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure} reportHighBeam={reportHighBeam}
               reportTrafficDetection={reportTrafficDetection} />
           : <DriverMode {...session}
+              setHighBeam={(active) => sendControl({ type: "high-beam", active })}
               hornError={hornError} setHorn={(active, sound) => {
                 setHornError(null);
                 return sendControl({type: "horn", active, sound});

@@ -262,6 +262,22 @@ que desligar o backend interrompe os piscas após cerca de 1 s. Depois verifica
 condução, travagem e paragem automática com piscas ligados. Estes ensaios físicos
 ainda não foram executados no equipamento real.
 
+### Máximos
+
+O botão **Máximos** do Driver, ao lado da Buzina e da Música, acende o flash do
+telemóvel em modo Camera. É preciso o Chrome para Android e a câmara traseira com
+flash. Noutros navegadores ou telemóveis, o Driver mostra "Flash indisponível no
+telemóvel da Camera". O flash gasta bateria e aquece o telemóvel.
+
+No ensaio físico, confirma:
+- o flash acende menos de 1 s depois do toque e apaga com o segundo toque;
+- desativar e voltar a ativar a câmara reacende o flash;
+- sair do Driver apaga o flash;
+- com os máximos ligados, as folhas vermelha, amarela e verde continuam a ser
+  lidas à distância de paragem.
+
+Regista o modelo do telemóvel. Estes ensaios ainda não foram feitos.
+
 ### Buzina e música
 
 **Buzina** toca um "bi-bi" gerado pelo próprio Thymio: dois toques de onda
