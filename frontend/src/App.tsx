@@ -166,7 +166,7 @@ export function App() {
         previewPeer.current?.receive(message.signal);
       } else if (message?.type === "error" && message.recoverable) {
         if (message.command === "horn") setHornError(message.code === "https-required"
-          ? "Abre por HTTPS para usar a buzina." : "Buzina indisponível. O robô está ocupado ou a parar.");
+          ? "Abre por HTTPS para usar a buzina e a música." : "Som indisponível. O robô está ocupado ou a parar.");
         if (message.command === "turn-signal") setSignalError(message.code === "https-required"
           ? "Abre por HTTPS para usar os piscas."
           : "Pisca indisponível. O robô está ocupado ou a parar.");
@@ -225,9 +225,9 @@ export function App() {
           ? <CameraMode {...session} changeCamera={changeCamera} videoFailure={videoFailure}
               reportTrafficDetection={reportTrafficDetection} />
           : <DriverMode {...session}
-              hornError={hornError} setHorn={(active) => {
+              hornError={hornError} setHorn={(active, sound) => {
                 setHornError(null);
-                return sendControl({type: "horn", active});
+                return sendControl({type: "horn", active, sound});
               }}
               signalError={signalError} setTurnSignal={(side) => {
                 setSignalError(null);

@@ -21,7 +21,7 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 | `drive` | Driver → servidor | `armId`, `seq`, `throttle` e `steering`. Eixos em `[-1, 1]`. `seq` é inteiro crescente a partir de zero por autorização. Durante `arming`, ambos os eixos têm de ser zero. |
 | `stop` | Driver → servidor | `reason` vale `operator` ou `input-unavailable`. O Driver inclui `inputCause` (`orientation-changed`, `reading-expired`, `page-hidden` ou `focus-lost`) para diagnosticar a perda da entrada. Invalida a autorização e pede alvos a zero. |
 | `turn-signal` | Driver → servidor | `side: "off"`, `"left"`, `"right"` ou `"both"`; requer HTTPS e robô disponível. Não arma marcha nem renova o prazo dos motores. |
-| `horn` | Driver → servidor | `active` booleano; requer HTTPS, Driver e robô disponível. Pede reprodução de P0.wav no microSD ou paragem do áudio, sem armar ou renovar motores. |
+| `horn` | Driver → servidor | `active` booleano e `sound` opcional (`music` por omissão, ou `horn`); requer HTTPS, Driver e robô disponível. Pede a música P0.wav do microSD, a buzina gerada pelo Thymio ou a paragem do áudio, sem armar ou renovar motores. |
 | `camera-status` | Camera → servidor | `streaming` é booleano. Reporta o estado da captura local. |
 | `stop-detection` | Camera → servidor | `captureId`, `active` e `score`. Reporta a deteção local confirmada de um sinal STOP. Apenas a Camera pode enviar este tipo. |
 | `traffic-detection` | Camera → servidor | `captureId`, `seq`, `stop`, `trafficLight` e `crossing`. Estado confirmado de STOP, semáforo e sinal azul de passadeira H7, com renovação periódica. |
@@ -254,20 +254,32 @@ cancelam o pedido. O Aseba também cancela no `disarm` e deixa de piscar após
 1 s sem renovação. ACKs de pedidos cancelados não reativam o estado no backend.
 Nada nesta mensagem renova `ticks`, o watchdog dos motores ou a autorização.
 
-## Buzina por microSD
+## Buzina e música
 
-`{"type":"horn","active":true}` pede `sound.play(0)` no Thymio, que lê
-`P0.wav` na raiz do cartão; `false` pede `sound.play(-1)`. O cartão deve estar em
+`{"type":"horn","active":true,"sound":"horn"}` pede a buzina: o firmware toca
+dois toques com `sound.freq(440, 15)` e `sound.freq(440, 21)`, sobre uma onda
+quadrada definida com `sound.wave` no arranque. Não precisa de cartão. O
+`timer0` controla os toques e confirma o fim ao fim de 0,76 s; `sound.finished`
+só conta para a música. Cada pedido com `sound: "horn"` usa uma sequência nova,
+por isso um toque durante o som recomeça-o.
+
+`{"type":"horn","active":true}` (ou `"sound":"music"`) pede `sound.play(0)` no
+Thymio, que lê `P0.wav` na raiz do cartão; `false` para qualquer som
+(`sound.play(-1)`; um toque da buzina já iniciado termina sozinho em até 0,35 s). Há um só canal: um pedido novo
+substitui o anterior, e a música interrompida não retoma. Durante 200 ms após um
+pedido, o firmware ignora `sound.finished`, que pode vir do som interrompido. O cartão deve estar em
 FAT32 e o WAV deve ser mono, PCM unsigned de 8 bits a 8000 Hz. O original MP3
 permanece no computador. O backend não envia nem copia áudio por TDM.
 
 `robot.hornRequested` e `hornActive` são booleanos: pedido e reprodução
 confirmada pelo comando. `hornError` vale `null`, `sd-missing` (cartão ausente)
-ou `unconfirmed` (sem confirmação durante mais de 1 s). Servidores antigos sem
+ou `unconfirmed` (sem confirmação durante mais de 1 s). `hornSound` vale `music`,
+`horn` ou `null` e indica o som pedido; o erro `sd-missing` só ocorre na música.
+Sem `hornSound`, o Driver desativa o botão da buzina. Servidores antigos sem
 estes campos mantêm o botão desativado. Só Driver pode comandar; outra sessão
 não pode controlar áudio pertencente a uma sessão em uso.
 
-`sd_horn` tem canal alto/baixo, sequência e `active` (0/1). `sd_horn_ack` inclui
+`sd_horn` tem canal alto/baixo, sequência e `active` (0 parar, 1 música, 2 buzina). `sd_horn_ack` inclui
 os mesmos canal/seq, estado 0/1 e erro 0/1 (sem erro/sem cartão). ACK separado
 das confirmações dos motores. O envio TDM tem limite de 30 ms e não espera pelo
 ACK físico no caminho dos motores. O pedido renova a validade a cada 250 ms,

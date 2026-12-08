@@ -6,7 +6,7 @@ import { ProximityPanel } from "../components/ProximityPanel";
 import { AlertOverlay } from "../components/AlertOverlay";
 import { HornButton } from "../components/HornButton";
 import type { TiltDrive } from "../hooks/useTiltDrive";
-import type { ReceivedSensors, ReportPlayback, SessionStatus, TurnSignal } from "../services/protocol";
+import type { HornSound, ReceivedSensors, ReportPlayback, SessionStatus, TurnSignal } from "../services/protocol";
 import type { ReceivedVideo, VideoFailure } from "../services/webrtc";
 
 function showTrafficLightHold(status: SessionStatus): string | undefined {
@@ -20,14 +20,21 @@ function showTrafficLightHold(status: SessionStatus): string | undefined {
 }
 
 function PedalControls({ tilt, robot, onHorn, hornEnabled, hornError }: {
-  tilt: TiltDrive; robot: SessionStatus["robot"]; onHorn: (active: boolean) => boolean;
+  tilt: TiltDrive; robot: SessionStatus["robot"]; onHorn: (active: boolean, sound: HornSound) => boolean;
   hornEnabled: boolean; hornError: string | null;
 }) {
   const controlError = tilt.error ?? (robot.phase === "unavailable" ? "Thymio indisponível. Verifica a ligação no computador."
     : robot.phase === "unconfirmed" ? "Paragem sem confirmação."
     : robot.phase === "armed" && tilt.phase === "idle" ? "Thymio em uso noutra sessão." : null);
   const audioError = hornError ?? (robot.hornError === "sd-missing" ? "Cartão microSD não detetado."
-    : robot.hornError === "unconfirmed" ? "Buzina sem confirmação. Tenta novamente." : null);
+    : robot.hornError === "unconfirmed" ? "Som sem confirmação. Tenta novamente." : null);
+  // Servidores sem hornSound só sabem tocar a música.
+  const playing = robot.hornSound ?? (robot.hornRequested ? "music" : null);
+  const soundProps = (sound: HornSound) => ({
+    sound, requested: (robot.hornRequested ?? false) && playing === sound,
+    active: (robot.hornActive ?? false) && playing === sound,
+    enabled: hornEnabled && (sound === "music" || robot.hornSound !== undefined), onChange: onHorn,
+  });
   const notice = controlError ?? audioError;
   const needsActivation = tilt.input !== "on";
   const needsOrientation = !needsActivation && !tilt.hasReading && !notice;
@@ -46,8 +53,10 @@ function PedalControls({ tilt, robot, onHorn, hornEnabled, hornError }: {
         <PedalButton label="Travão / Ré" pedal="brake" pressed={tilt.pedals.brakeHeld}
           disabled={!tilt.canUsePedals}
           onPress={() => tilt.pressPedal("brake")} onRelease={() => tilt.releasePedal("brake")} />
-        <HornButton requested={robot.hornRequested ?? false} active={robot.hornActive ?? false}
-          enabled={hornEnabled} onChange={onHorn} />
+        <div className="horn-buttons">
+          <HornButton {...soundProps("horn")} />
+          <HornButton {...soundProps("music")} />
+        </div>
         <PedalButton label="Acelerador" pedal="accelerator" pressed={tilt.pedals.acceleratorHeld}
           disabled={!tilt.canUsePedals}
           onPress={() => tilt.pressPedal("accelerator")} onRelease={() => tilt.releasePedal("accelerator")} />
@@ -65,7 +74,7 @@ export function DriverMode({ tilt, sensors, video, videoFailure, reportPlayback,
     reportPlayback: ReportPlayback;
     setTurnSignal: (side: TurnSignal) => boolean;
     signalError: string | null;
-    setHorn: (active: boolean) => boolean;
+    setHorn: (active: boolean, sound: HornSound) => boolean;
     hornError: string | null;
   }) {
   const status = session.connection.phase === "connected" ? session.connection.status : null;

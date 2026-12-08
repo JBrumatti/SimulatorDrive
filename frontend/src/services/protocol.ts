@@ -1,5 +1,7 @@
 import { TRAFFIC_LIGHT_COLORS, type TrafficDetection, type TrafficLightColor } from "./trafficVision";
 
+export type HornSound = "music" | "horn";
+
 export const SESSION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const ROLE_LABELS = { driver: "Driver", camera: "Camera" } as const;
 export type Role = keyof typeof ROLE_LABELS;
@@ -38,6 +40,7 @@ export interface SessionStatus {
     hornActive?: boolean;
     hornRequested?: boolean;
     hornError?: "sd-missing" | "unconfirmed" | null;
+    hornSound?: HornSound | null;
   };
 }
 
@@ -59,7 +62,7 @@ export type StopReason = "operator" | "input-unavailable";
 export type InputLoss = "orientation-changed" | "reading-expired" | "page-hidden" | "focus-lost";
 
 export type ControlCommand =
-  | { type: "horn"; active: boolean }
+  | { type: "horn"; active: boolean; sound?: HornSound }
   | { type: "turn-signal"; side: TurnSignal }
   | { type: "arm"; control: "pedals" }
   | { type: "drive"; armId: string; seq: number; throttle: number; steering: number }
@@ -130,7 +133,8 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && (robot.turnSignalRequested === undefined || ["off", "left", "right", "both"].includes(robot.turnSignalRequested as string))
     && (robot.hornActive === undefined || typeof robot.hornActive === "boolean")
     && (robot.hornRequested === undefined || typeof robot.hornRequested === "boolean")
-    && (robot.hornError == null || ["sd-missing", "unconfirmed"].includes(robot.hornError as string));
+    && (robot.hornError == null || ["sd-missing", "unconfirmed"].includes(robot.hornError as string))
+    && (robot.hornSound == null || ["music", "horn"].includes(robot.hornSound as string));
 }
 
 function isStopAlert(value: unknown): value is StopAlert {

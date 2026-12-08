@@ -174,8 +174,8 @@ class Session:
     def set_turn_signal(self, side: str) -> bool:
         return self.physical.set_turn_signal(self, side)
 
-    def set_horn(self, active: bool) -> bool:
-        return self.physical.set_horn(self, active)
+    def set_horn(self, active: bool, sound: str = "music") -> bool:
+        return self.physical.set_horn(self, active, sound)
 
     def publish_status(self) -> None:
         status = session_status(
