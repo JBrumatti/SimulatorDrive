@@ -1,24 +1,24 @@
 # Reconhecimento visual no Driver
 
-A Camera usa o MediaPipe no telemóvel com dois modelos. O EfficientDet-Lite0 INT8 reconhece STOP e indica a presença de semáforos. O modelo H7 reconhece a placa azul de passagem para peões. A cor do semáforo vem de um detetor próprio para o [semáforo impresso em papel](#semáforo-impresso-em-papel). Pelo WebSocket seguem apenas os resultados da análise.
+A Camera usa o MediaPipe no telemóvel. O EfficientDet-Lite0 INT8 reconhece STOP e indica a presença de semáforos. O modelo H7 reconhece a placa azul de passagem para peões. O modelo `semaforo-v1.tflite` localiza o semáforo impresso pequeno e distingue as suas três cores. Durante o carregamento ou se o modelo falhar, a Camera usa o [detetor de semáforo em papel](#semáforo-impresso-em-papel). Pelo WebSocket seguem apenas os resultados da análise.
 
 ## Classes e limiar
 
 - **STOP:** classe `stop sign`, com pontuação mínima inclusiva **0,40**.
-- **Semáforo:** a cor é lida pelo detetor de semáforo impresso (`paperTrafficLight.ts`), sem depender do modelo COCO. Procura uma lâmpada acesa e redonda dentro de uma caixa escura, com as outras duas lâmpadas apagadas e papel claro à volta. A cor tem de concordar com a posição: vermelho em cima, amarelo ao centro e verde em baixo, ou da esquerda para a direita num semáforo horizontal. A classe `traffic light` do COCO, com pontuação mínima **0,40**, e um semáforo encontrado sem cor confirmada dão apenas o aviso **Semáforo detetado**.
+- **Semáforo:** o modelo `semaforo-v1.tflite` tem as classes `red`, `yellow`, `green` e `ambiguous`, com pontuação mínima inclusiva **0,94**. Foi treinado para uma caixa escura impressa com três lâmpadas, na vertical ou na horizontal. Uma deteção ambígua, vários semáforos na zona de aproximação ou a classe `traffic light` do COCO com pontuação mínima **0,40** podem dar o aviso **Semáforo detetado**. O detetor de papel é uma alternativa que verifica a forma, a cor e a posição das lâmpadas.
 - **Sinal azul de passadeira H7:** classe `pedestrian crossing sign` do modelo `h7-v1.tflite`, com pontuação mínima inclusiva **0,56**. Mostra **Sinal de passadeira detetado** quando a altura visível da deteção atinge **15% do lado mais curto da imagem**, em paisagem ou retrato. O A16a triangular e as riscas no chão ficam fora desta deteção. [Referência do H7](https://diariodarepublica.pt/dr/legislacao-consolidada/decreto-regulamentar/1998-169035729-183375576).
 
 As etiquetas estão incluídas nos ficheiros TFLite. A pontuação do modelo pode variar com a luz, o tamanho do sinal na imagem e o ângulo da câmara.
 
-O vídeo é analisado até cinco vezes por segundo para STOP e semáforo e até três para o H7. Duas análises positivas de fotogramas distintos confirmam cada classe. Duas negativas limpam o aviso de presença. A cor é confirmada quando duas das últimas três análises do mesmo semáforo a leem. Uma leitura isolada de outra cor não muda a cor mostrada. Até três análises seguidas sem o semáforo (cerca de 0,6 s, por exemplo com a mão à frente da folha) mantêm a cor confirmada. À quarta falha, a cor é limpa. O semáforo é considerado o mesmo enquanto o centro da caixa se desloca menos de metade do seu tamanho.
+O vídeo é analisado até cinco vezes por segundo para STOP e semáforo e até três para o H7. Duas análises positivas de fotogramas distintos confirmam a presença. Duas negativas limpam o aviso de presença. A cor é confirmada quando duas das últimas três análises do mesmo semáforo a leem. Uma leitura isolada de outra cor mantém a cor mostrada. Até três análises seguidas sem o semáforo (cerca de 0,6 s, por exemplo com a mão à frente da folha) mantêm a cor confirmada. À quarta falha, a cor é limpa. Uma deteção explicitamente ambígua, vários semáforos relevantes ou a troca de detetor reiniciam a confirmação da cor. O semáforo é considerado o mesmo enquanto o centro da caixa se desloca até metade do seu tamanho.
 
 ## Onde são feitas as chamadas
 
 1. `frontend/src/pages/CameraMode.tsx` inicia `startTrafficDetection()` quando a captura tem `captureId`.
-2. `frontend/src/services/trafficDetection.ts` carrega MediaPipe 0.10.21 do jsDelivr. O modelo de STOP e semáforo vem do Google Cloud Storage. O modelo H7 é incluído na compilação e servido pela própria aplicação em `/models/h7-v1.tflite`.
-3. Cada detetor analisa a captura com o seu intervalo e limiar. O H7 recebe uma imagem de 320 × 320 com as proporções do fotograma preservadas. Se o modelo H7 falhar, a Camera limpa a deteção de passadeira e mostra que está indisponível. STOP e semáforo continuam a ser analisados pelo modelo padrão.
+2. `frontend/src/services/trafficDetection.ts` carrega MediaPipe 0.10.21 do jsDelivr. O EfficientDet vem do Google Cloud Storage. Os modelos próprios são servidos pela aplicação em `/models/h7-v1.tflite` e `/models/semaforo-v1.tflite`.
+3. Cada detetor analisa a captura com o seu intervalo e limiar. Os modelos próprios recebem uma imagem de 320 × 320 com as proporções do fotograma preservadas. A Camera converte a caixa do semáforo da entrada quadrada para o fotograma original. Se o H7 falhar, a Camera limpa a deteção de passadeira e indica a indisponibilidade. Se o modelo do semáforo falhar, a leitura pela forma e cor do papel continua disponível mesmo sem o EfficientDet.
 4. `frontend/src/App.tsx` envia `traffic-detection`. O backend valida a mensagem em `backend/app/api/protocol.py` e publica o estado da sessão em `backend/app/session/manager.py`.
-5. `frontend/src/components/AlertOverlay.tsx` apresenta os avisos no Driver. Em cada análise do modelo padrão, `trafficLight.ts` copia o fotograma para 320 px no lado maior, chama `detectPaperTrafficLights()`, seleciona um semáforo e verifica a continuidade da deteção entre fotogramas.
+5. `trafficLight.ts` seleciona um semáforo e verifica a continuidade da deteção entre fotogramas. `frontend/src/components/AlertOverlay.tsx` apresenta os avisos no Driver.
 
 Os modelos são carregados uma vez por ativação. O carregamento inicial do runtime e do modelo padrão requer acesso à Internet.
 
@@ -54,16 +54,24 @@ INFO: Camera: sessao=pista captura=... seq=40 detecoes=nenhuma motivo=atualizaca
 
 Para a aplicação, compilar com `npm --prefix frontend run build`, reiniciar o backend e recarregar Camera e Driver.
 
+## Modelo do semáforo pequeno e validação
+
+O `semaforo-v1.tflite` tem 729 355 bytes e SHA-256 `14ae54589deac800fae45624bb8aded63ff6dd95297bc92610179a2e03224b58`. Combina um localizador quantizado em três escalas e um classificador que lê a caixa com margem em redor. O treino sintético teve duas rondas de localização, treino do classificador no recorte e novas afinações para caixas pequenas, luzes na posição errada e duas lâmpadas acesas com intensidades diferentes. [Código de treino](../tools/semaforos/treinar.py).
+
+O Chrome confirmou a cor em 241/241 cenas quando a caixa ocupava entre 15% e 60% do lado mais curto do fotograma, em 97/100 entre 12% e 15%, e em 74/91 abaixo de 12%. O detetor de papel confirmou 200/241, 61/100 e 28/91 nas mesmas faixas. O modelo não confirmou nenhuma cor nos 168 controlos. A mediana do tempo de inferência no PC foi de 24,9 ms e o percentil 95 foi de 33,4 ms.
+
+Estas medidas referem-se ao tamanho visível no vídeo. Validar a distância de leitura e a paragem antes da linha exige a impressão pequena definitiva, com o telemóvel na posição usada na pista.
+
 ## Semáforo impresso em papel
 
-Imprime as três folhas de `tools/semaforos/semaforo-a4.pdf` (A4, escala 100%, a cores), uma por cor. Cada folha tem uma caixa preta de 21,5 cm com lâmpadas de 5,5 cm: a acesa a cores e as outras duas em cinzento-escuro. Para mudar o sinal, troca a folha. Para voltar a gerar o PDF, usa `python3 tools/semaforos/semaforos.py modelo`.
+O ficheiro `tools/semaforos/semaforo-a4.pdf` é a referência de desenho para três folhas, uma por cor. A 100%, a caixa preta mede 21,5 cm e as lâmpadas medem 5,5 cm. Para uma impressão pequena, mantém as proporções da caixa, três lâmpadas bem separadas e margem clara visível. Para mudar o sinal, troca a folha. Para voltar a gerar o PDF de referência, usa `python3 tools/semaforos/semaforos.py modelo`.
 
 - Usa papel mate. O papel brilhante cria reflexos brancos sobre a lâmpada, a causa mais frequente de falhas na validação.
 - Deixa a margem branca à volta da caixa visível e fixa a folha plana, de frente para a câmara.
 - Ilumina a folha de forma uniforme. Luz quente ou fria é corrigida pela margem branca, mas uma sombra forte sobre a lâmpada reduz a leitura.
-- Distância de leitura: a leitura é fiável quando a caixa ocupa pelo menos 15% do lado mais curto da imagem, entre 1,5 e 2 m com uma câmara de telemóvel típica. Mais longe, a leitura passa a ser ocasional e o Driver mostra no máximo o aviso genérico.
+- Uma caixa mais pequena ocupa menos píxeis à mesma distância. Usa como referência a proporção da caixa no vídeo e verifica-a com o enquadramento do telemóvel da pista.
 
-Com este modelo, o limite inicial de travagem `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE=0.12` corresponde a uma distância da ordem de 2 a 2,5 m. A calibração para a pista fica para a etapa que define o comportamento depois da identificação.
+O limite inicial de travagem `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE=0.12` corresponde a 12% do lado mais curto do fotograma. A distância em metros varia com o tamanho físico da impressão e o enquadramento da Camera.
 
 ### Avaliação
 
