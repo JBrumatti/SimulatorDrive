@@ -44,4 +44,4 @@ A marcha fica desarmada no arranque e após uma reconexão. Perda do Driver, per
 
 O vídeo segue diretamente da Camera para o Driver. Quando o painel pede a pré-visualização, a Camera reutiliza a captura e abre uma segunda ligação direta ao PC, mesmo que a sessão tenha apenas a Camera. A sinalização passa pelo servidor. O ngrok transporta a página e o WebSocket dos telemóveis. [Vídeo WebRTC](protocolo.md#sinalização-webrtc).
 
-A inferência corre no telemóvel Camera através de MediaPipe. O EfficientDet-Lite0 reconhece STOP e semáforos; um modelo próprio reconhece o sinal azul H7 de passadeira. A Camera faz também a leitura da cor do semáforo e a confirmação temporal. Pelo WebSocket seguem resultados estruturados, sem envio de fotogramas para reconhecimento no backend. [Funcionamento da visão](reconhecimento.md).
+A inferência corre no telemóvel Camera através de MediaPipe. O EfficientDet-Lite0 reconhece STOP. Modelos próprios reconhecem o sinal azul H7 e o semáforo impresso. A Camera confirma a cor do semáforo em vários fotogramas antes de enviar o aviso. Pelo WebSocket seguem apenas os resultados estruturados. [Funcionamento da visão](reconhecimento.md).

@@ -253,13 +253,10 @@ export function startTrafficDetection(video: HTMLVideoElement, {
   onLightState: (state: TrafficDetectorState) => void;
 }): () => void {
   const stop = new StableValue();
-  const cocoLight = new StableValue();
-  const light = new StableValue();
   const crossing = new StableValue();
   const readLights = readTrafficLights(video);
   const trackLight = trackTrafficLight();
   let stopScore = 0;
-  let cocoLightScore = 0;
   let latestLight: TrafficDetection["trafficLight"] = null;
   let lastReport = -Infinity;
   let lastPayload = "";
@@ -269,7 +266,7 @@ export function startTrafficDetection(video: HTMLVideoElement, {
     if (!running) return;
     const detection: TrafficDetection = {
       stop: { active: stop.value, score: stopScore },
-      trafficLight: latestLight ?? (cocoLight.value ? { score: cocoLightScore } : null),
+      trafficLight: latestLight,
       crossing: { sign: crossing.value, stripes: false },
     };
     const payload = JSON.stringify(detection);
@@ -283,22 +280,18 @@ export function startTrafficDetection(video: HTMLVideoElement, {
 
   publish();
   const standardAnalysis = startFrameAnalysis(video, {
-    load: () => loadDetector(COCO_MODEL_URL, ["stop sign", "traffic light"], COCO_THRESHOLD, 8),
+    load: () => loadDetector(COCO_MODEL_URL, ["stop sign"], COCO_THRESHOLD, 8),
     intervalMs: 200,
     read: (detector, now) => detector.detectForVideo(video, now).detections,
     onState,
     onDetections: (detections) => {
       const nextStop = bestScore(detections, "stop sign", COCO_THRESHOLD);
-      const nextLight = bestScore(detections, "traffic light", COCO_THRESHOLD);
       stopScore = stop.update(nextStop > 0) ? (nextStop || stopScore) : 0;
-      cocoLightScore = cocoLight.update(nextLight > 0) ? (nextLight || cocoLightScore) : 0;
       publish();
     },
     onClear: () => {
       stop.clear();
-      cocoLight.clear();
       stopScore = 0;
-      cocoLightScore = 0;
       publish();
     },
   });
@@ -332,16 +325,12 @@ export function startTrafficDetection(video: HTMLVideoElement, {
     onState: onLightState,
     onDetections: (lights) => {
       const candidate = selectTrafficLight(lights);
-      const presence = light.update(lights.length > 0);
       // An explicitly ambiguous colour or multiple lights must never carry an earlier colour forward.
       if (lights.length && !candidate?.color) trackLight.reset();
-      const reading = trackLight(candidate?.color ? candidate : undefined);
-      const score = Math.max(0, ...lights.map((light) => light.score));
-      latestLight = reading ?? (presence ? { score: score || latestLight?.score || COCO_THRESHOLD } : null);
+      latestLight = trackLight(candidate?.color ? candidate : undefined);
       publish();
     },
     onClear: () => {
-      light.clear();
       trackLight.reset();
       latestLight = null;
       publish();

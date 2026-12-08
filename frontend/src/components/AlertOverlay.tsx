@@ -6,7 +6,8 @@ const LIGHT_LABEL = { red: "Semáforo vermelho", yellow: "Semáforo amarelo", gr
 export function AlertOverlay({ stop, trafficLight, crossingSign, obstacle }: {
   stop: boolean; trafficLight: TrafficLightAlert | null; crossingSign: boolean; obstacle: boolean;
 }) {
-  if (!stop && !trafficLight && !crossingSign && !obstacle) return null;
+  const lightColor = trafficLight?.color;
+  if (!stop && !lightColor && !crossingSign && !obstacle) return null;
   return (
     <section className="traffic-alerts" aria-label="Avisos de trânsito" aria-live="polite" aria-atomic="true">
       {obstacle && <div className="traffic-alert obstacle-alert" role="alert">
@@ -17,12 +18,12 @@ export function AlertOverlay({ stop, trafficLight, crossingSign, obstacle }: {
         <span className="traffic-alert-sign" aria-hidden="true">STOP</span>
         <span>Sinal STOP detetado</span>
       </div>}
-      {trafficLight && <div className="traffic-alert light-alert" role="alert">
+      {lightColor && <div className="traffic-alert light-alert" role="alert">
         <span className="traffic-light-icon" aria-hidden="true">
           {TRAFFIC_LIGHT_COLORS.map((lamp) => <i key={lamp} className="lamp"
-            data-dim={trafficLight.color !== lamp} />)}
+            data-dim={lightColor !== lamp} />)}
         </span>
-        <span>{trafficLight.color ? LIGHT_LABEL[trafficLight.color] : "Semáforo detetado"}</span>
+        <span>{LIGHT_LABEL[lightColor]}</span>
       </div>}
       {crossingSign && <div className="traffic-alert crossing-alert" role="alert">Sinal de passadeira detetado</div>}
     </section>

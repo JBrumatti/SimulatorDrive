@@ -63,7 +63,7 @@ class Session:
         if self.stop_alert:
             labels.append(f"STOP (modelo={self.stop_alert['score']:.0%})")
         if light:
-            color = {"red": "vermelho", "yellow": "amarelo", "green": "verde"}.get(light.get("color"), "detetado")
+            color = {"red": "vermelho", "yellow": "amarelo", "green": "verde"}[light["color"]]
             labels.append(f"semáforo {color} (modelo={light['score']:.0%})")
         if crossing:
             sources = [label for key, label in (("sign", "sinal"), ("stripes", "riscas")) if crossing.get(key)]
@@ -124,7 +124,9 @@ class Session:
         self.vision_seq = seq
         self._renew_vision()
         self.stop_alert = {"label": "stop", "score": score} if active else None
-        self.traffic_light_alert = {key: light[key] for key in ("score", "color") if key in light} if light else None
+        self.traffic_light_alert = (
+            {"score": light["score"], "color": light["color"]} if light and "color" in light else None
+        )
         self.crossing_alert = crossing if crossing["sign"] or crossing["stripes"] else None
         self._log_traffic_detection("atualizacao")
         self.publish_status()

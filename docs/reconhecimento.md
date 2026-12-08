@@ -1,16 +1,16 @@
 # Reconhecimento visual no Driver
 
-A Camera usa o MediaPipe no telemóvel. O EfficientDet-Lite0 INT8 reconhece STOP e indica a presença de semáforos. O modelo H7 reconhece a placa azul de passagem para peões. O modelo `semaforo-v1.tflite` localiza o semáforo impresso pequeno e distingue as suas três cores. Durante o carregamento ou se o modelo falhar, a Camera usa o [detetor de semáforo em papel](#semáforo-impresso-em-papel). Pelo WebSocket seguem apenas os resultados da análise.
+A Camera usa o MediaPipe no telemóvel. O EfficientDet-Lite0 INT8 reconhece STOP. O modelo H7 reconhece a placa azul de passagem para peões. O modelo `semaforo-v1.tflite` localiza o semáforo impresso pequeno e distingue as suas três cores. Durante o carregamento ou se o modelo falhar, a Camera usa o detetor de semáforo em papel. Pelo WebSocket seguem apenas os resultados da análise. [Detetor de semáforo em papel](#semáforo-impresso-em-papel).
 
 ## Classes e limiar
 
 - **STOP:** classe `stop sign`, com pontuação mínima inclusiva **0,40**.
-- **Semáforo:** o modelo `semaforo-v1.tflite` tem as classes `red`, `yellow`, `green` e `ambiguous`, com pontuação mínima inclusiva **0,94**. Foi treinado para uma caixa escura impressa com três lâmpadas, na vertical ou na horizontal. Uma deteção ambígua, vários semáforos na zona de aproximação ou a classe `traffic light` do COCO com pontuação mínima **0,40** podem dar o aviso **Semáforo detetado**. O detetor de papel é uma alternativa que verifica a forma, a cor e a posição das lâmpadas.
+- O **semáforo** usa o modelo `semaforo-v1.tflite`, com as classes `red`, `yellow`, `green` e `ambiguous` e pontuação mínima inclusiva **0,94**. Foi treinado para uma caixa escura impressa com três lâmpadas, na vertical ou na horizontal. O Driver mostra o aviso quando a Camera confirma vermelho, amarelo ou verde. O detetor de papel é uma alternativa que verifica a forma, a cor e a posição das lâmpadas.
 - **Sinal azul de passadeira H7:** classe `pedestrian crossing sign` do modelo `h7-v1.tflite`, com pontuação mínima inclusiva **0,56**. Mostra **Sinal de passadeira detetado** quando a altura visível da deteção atinge **15% do lado mais curto da imagem**, em paisagem ou retrato. O A16a triangular e as riscas no chão ficam fora desta deteção. [Referência do H7](https://diariodarepublica.pt/dr/legislacao-consolidada/decreto-regulamentar/1998-169035729-183375576).
 
 As etiquetas estão incluídas nos ficheiros TFLite. A pontuação do modelo pode variar com a luz, o tamanho do sinal na imagem e o ângulo da câmara.
 
-O vídeo é analisado até cinco vezes por segundo para STOP e semáforo e até três para o H7. Duas análises positivas de fotogramas distintos confirmam a presença. Duas negativas limpam o aviso de presença. A cor é confirmada quando duas das últimas três análises do mesmo semáforo a leem. Uma leitura isolada de outra cor mantém a cor mostrada. Até três análises seguidas sem o semáforo (cerca de 0,6 s, por exemplo com a mão à frente da folha) mantêm a cor confirmada. À quarta falha, a cor é limpa. Uma deteção explicitamente ambígua, vários semáforos relevantes ou a troca de detetor reiniciam a confirmação da cor. O semáforo é considerado o mesmo enquanto o centro da caixa se desloca até metade do seu tamanho.
+O vídeo é analisado até cinco vezes por segundo para STOP e semáforo e até três para o H7. Para STOP e H7, duas análises positivas de fotogramas distintos mostram o aviso e duas negativas limpam-no. A cor é confirmada quando duas das últimas três análises do mesmo semáforo a leem. Uma leitura isolada de outra cor mantém a cor mostrada. Até três análises seguidas sem o semáforo (cerca de 0,6 s, por exemplo com a mão à frente da folha) mantêm a cor confirmada. À quarta falha, a cor é limpa. Uma deteção explicitamente ambígua, vários semáforos relevantes ou a troca de detetor retiram o aviso e reiniciam a confirmação da cor. O semáforo é considerado o mesmo enquanto o centro da caixa se desloca até metade do seu tamanho.
 
 ## Onde são feitas as chamadas
 
@@ -24,7 +24,7 @@ Os modelos são carregados uma vez por ativação. O carregamento inicial do run
 
 ## Semáforo na aproximação
 
-A Camera dá prioridade aos semáforos cujo centro da caixa está entre 25% e 75% da largura e nos 75% superiores do fotograma. Se houver várias candidatas nessa zona, publica só o aviso de presença. A cor detetada é apenas um aviso no Driver: o vermelho não para o robô nem bloqueia o acelerador. O condutor decide.
+A Camera dá prioridade aos semáforos cujo centro da caixa está entre 25% e 75% da largura e nos 75% superiores do fotograma. Com várias caixas nessa zona, a Camera espera conseguir selecionar um único semáforo e confirmar a sua cor para apresentar o aviso. O aviso é informativo. O condutor decide quando parar e avançar.
 
 ## Popups e limpeza
 

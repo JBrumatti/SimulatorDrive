@@ -12,7 +12,7 @@ export interface TrafficLightReading {
 
 export interface TrafficDetection {
   stop: StopDetection;
-  trafficLight: ({ score: number } & (TrafficLightReading | { color?: never })) | null;
+  trafficLight: (TrafficLightReading & { score: number }) | null;
   // Pavement markings are reserved in the protocol.
   crossing: { sign: boolean; stripes: boolean };
 }

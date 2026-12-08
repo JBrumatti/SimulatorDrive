@@ -28,7 +28,7 @@ Identificar o nó pelo TDM e ensaiar o adaptador em `robot/thymio.py` e o tempor
 
 ## 5. Alertas de trânsito
 
-A Camera usa MediaPipe com EfficientDet-Lite0 INT8 para STOP e avisos genéricos de semáforo, com limiar de 0,40. Um modelo próprio localiza o semáforo impresso pequeno e lê a cor, com limiar de 0,94. A cor do semáforo é apenas um aviso no Driver; o vermelho não para o robô. A placa azul H7 usa um modelo próprio com limiar de 0,56. Os avisos ficam sobrepostos no canto superior esquerdo e o backend limpa resultados sem atualização durante dois segundos. [Funcionamento e validação](reconhecimento.md).
+A Camera usa MediaPipe com EfficientDet-Lite0 INT8 para STOP, com limiar de 0,40. Um modelo próprio localiza o semáforo impresso pequeno e lê a cor, com limiar de 0,94. Quando a Camera confirma uma cor, o Driver mostra um aviso informativo. A placa azul H7 usa um modelo próprio com limiar de 0,56. Os avisos ficam sobrepostos no canto superior esquerdo e o backend limpa resultados sem atualização durante dois segundos. [Funcionamento e validação](reconhecimento.md).
 
 A eficácia com os sinais e os telemóveis reais e a distância de paragem antes da linha aguardam ensaio na pista. A avaliação futura do condutor requer detetar o cruzamento da linha e associá-lo ao estado do semáforo nesse instante.
 

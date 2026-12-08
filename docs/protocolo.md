@@ -91,7 +91,7 @@ no Thymio continuam necessários.
 
 ### Deteção de sinais de trânsito
 
-A Camera usa MediaPipe 0.10.21. O EfficientDet-Lite0 INT8 analisa STOP e semáforos até cinco vezes por segundo com limiar de 0,40. O modelo H7 analisa a placa azul até três vezes por segundo com limiar de 0,56. Cada aviso de presença exige dois fotogramas distintos positivos e desaparece após duas análises negativas. A cor exige duas leituras iguais nas últimas três análises do mesmo semáforo e tolera até três análises sem deteção. [Reconhecimento visual](reconhecimento.md).
+A Camera usa MediaPipe 0.10.21. O EfficientDet-Lite0 INT8 analisa STOP até cinco vezes por segundo com limiar de 0,40. O modelo H7 analisa a placa azul até três vezes por segundo com limiar de 0,56. Estes avisos exigem dois fotogramas distintos positivos e desaparecem após duas análises negativas. O modelo do semáforo analisa até cinco vezes por segundo com limiar de 0,94. O aviso exige duas leituras iguais nas últimas três análises do mesmo semáforo e tolera até três análises sem deteção. [Reconhecimento visual](reconhecimento.md).
 
 O relatório usa o `captureId` da captura ativa e uma sequência inteira crescente:
 
@@ -100,11 +100,11 @@ O relatório usa o `captureId` da captura ativa e uma sequência inteira crescen
 {"type":"traffic-detection","captureId":"captura-atual","seq":8,"stop":{"active":false,"score":0},"trafficLight":null,"crossing":{"sign":false,"stripes":false}}
 ```
 
-`stop.active` é booleano. A pontuação STOP vale zero quando inativo e um número finito entre 0,40 e 1 quando ativo. `trafficLight` é `null` quando não há deteção e contém `score` entre 0,40 e 1 quando há presença. Uma observação com cor acrescenta `color` (`red`, `yellow` ou `green`), a caixa visível `box` normalizada pelo fotograma, `size` com o lado maior da caixa dividido pelo lado menor do fotograma e limitado a 1, e `trackId` com o identificador inteiro positivo do semáforo naquela captura. `crossing.sign` é booleano e indica a deteção da placa H7. `crossing.stripes` é reservado e o servidor publica-o como `false`.
+`stop.active` é booleano. A pontuação STOP vale zero quando inativo e um número finito entre 0,40 e 1 quando ativo. `trafficLight` vale `null` até haver uma cor confirmada. Uma observação confirmada contém `score` entre 0,40 e 1, `color` (`red`, `yellow` ou `green`), a caixa visível `box` normalizada pelo fotograma, `size` com o lado maior da caixa dividido pelo lado menor do fotograma e limitado a 1, e `trackId` com o identificador inteiro positivo do semáforo naquela captura. `crossing.sign` é booleano e indica a deteção da placa H7. `crossing.stripes` é reservado e o servidor publica-o como `false`.
 
-Só a Camera pode enviar relatórios. Captura antiga/inativa e sequência repetida são ignoradas. Os relatórios renovam-se pelo menos a cada 500 ms enquanto há fotogramas. Dois segundos sem atualização, paragem da captura ou saída da Camera limpam o estado. O relatório antigo `stop-detection` também aceita STOP a partir de 0,40 para compatibilidade.
+Só a Camera pode enviar relatórios. Captura antiga/inativa e sequência repetida são ignoradas. Os relatórios renovam-se pelo menos a cada 500 ms enquanto há fotogramas. Dois segundos sem atualização, paragem da captura ou saída da Camera limpam o estado. Para compatibilidade, o servidor aceita relatórios com apenas `score` em `trafficLight`, atualiza STOP e H7 e publica `trafficLightAlert: null`. O relatório antigo `stop-detection` também aceita STOP a partir de 0,40.
 
-O `status` inclui `stopAlert: {"label":"stop","score":0.43}`, `trafficLightAlert: {"score":0.51,"color":"red"}` e `crossingAlert: {"sign":true,"stripes":false}` enquanto os respetivos avisos estão ativos. A propriedade `color` é omitida no aviso de presença. Cada campo fica a `null` quando inativo. O semáforo é só um aviso: não para o robô nem bloqueia o avanço. A entrada tardia do Driver recebe o estado atual. Os cartões aparecem em sobreposição no canto superior esquerdo sem alterar o tamanho do vídeo nem os controlos. [Semáforo na aproximação](reconhecimento.md#semáforo-na-aproximação).
+O `status` inclui `stopAlert: {"label":"stop","score":0.43}`, `trafficLightAlert: {"score":0.51,"color":"red"}` e `crossingAlert: {"sign":true,"stripes":false}` enquanto os respetivos avisos estão ativos. Cada campo fica a `null` quando inativo. O aviso de semáforo é informativo e o Driver mostra-o quando recebe `color`. A entrada tardia do Driver recebe o estado atual. Os cartões aparecem em sobreposição no canto superior esquerdo, com o tamanho do vídeo e a posição dos controlos preservados. [Semáforo na aproximação](reconhecimento.md#semáforo-na-aproximação).
 
 ### Negociação do vídeo
 
