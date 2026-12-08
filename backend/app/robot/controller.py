@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from ..config import MAX_WHEEL_TARGET
 from .proximity import DEFAULT_PROXIMITY_REFERENCE, ProximityTelemetry
-from .thymio import ACK_TIMEOUT, ThymioLink, connect_tdm
+from .thymio import ACK_TIMEOUT, STARTUP_PROBE_ATTEMPTS, ThymioLink, connect_tdm
 from .turn_signals import SIDES, TurnSignals
 from .horn import SOUNDS, HornPlayback
 
@@ -233,7 +233,7 @@ class PhysicalController:
                     link.on_signal = self.signals.acknowledge
                     link.on_horn = self.horn.acknowledge
                     self._epoch = 0
-                    if await link.probe(0) != (0, 0, 0):
+                    if await link.probe(0, STARTUP_PROBE_ATTEMPTS) != (0, 0, 0):
                         raise RuntimeError("O programa local não confirmou alvos a zero.")
                     self.phase = "idle"
                     self.detail = ""
