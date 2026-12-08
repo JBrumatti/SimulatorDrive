@@ -1,5 +1,5 @@
 import { emptyTrafficDetection, type TrafficDetection } from "./trafficVision";
-import { selectTrafficLight, trackTrafficLight, type LightCandidate } from "./trafficLight";
+import { readTrafficLights, selectTrafficLight, trackTrafficLight } from "./trafficLight";
 
 export type TrafficDetectorState = "loading" | "ready" | "unavailable";
 interface BoundingBox {
@@ -190,27 +190,6 @@ function bestScore(detections: Detection[], label: string, threshold: number): n
   return best;
 }
 
-function lightCandidates(detections: Detection[], frameWidth: number, frameHeight: number): LightCandidate[] {
-  if (!frameWidth || !frameHeight) return [];
-  const candidates: LightCandidate[] = [];
-  for (const detection of detections) {
-    const box = detection.boundingBox;
-    const score = bestScore([detection], "traffic light", COCO_THRESHOLD);
-    if (!score || !box || ![box.originX, box.originY, box.width, box.height].every(Number.isFinite)) continue;
-    const left = Math.max(0, box.originX);
-    const top = Math.max(0, box.originY);
-    const width = Math.min(frameWidth, box.originX + box.width) - left;
-    const height = Math.min(frameHeight, box.originY + box.height) - top;
-    if (width <= 0 || height <= 0) continue;
-    candidates.push({
-      score,
-      box: { x: left / frameWidth, y: top / frameHeight, width: width / frameWidth, height: height / frameHeight },
-      size: Math.min(1, Math.max(width, height) / Math.min(frameWidth, frameHeight)),
-    });
-  }
-  return candidates;
-}
-
 export function startTrafficDetection(video: HTMLVideoElement, {
   onChange, onState, onCrossingState,
 }: {
@@ -221,7 +200,8 @@ export function startTrafficDetection(video: HTMLVideoElement, {
   const stop = new StableValue();
   const light = new StableValue();
   const crossing = new StableValue();
-  const trackLight = trackTrafficLight(video);
+  const readLights = readTrafficLights(video);
+  const trackLight = trackTrafficLight();
   let stopScore = 0;
   let latestLight: TrafficDetection["trafficLight"] = null;
   let lastReport = -Infinity;
@@ -254,11 +234,13 @@ export function startTrafficDetection(video: HTMLVideoElement, {
       const nextStop = bestScore(detections, "stop sign", COCO_THRESHOLD);
       const nextLight = bestScore(detections, "traffic light", COCO_THRESHOLD);
       stopScore = stop.update(nextStop > 0) ? (nextStop || stopScore) : 0;
-      const candidate = selectTrafficLight(lightCandidates(detections, video.videoWidth, video.videoHeight));
+      // The colour comes from the printed-light detector; the COCO class only adds presence.
+      const lights = readLights();
+      const candidate = selectTrafficLight(lights);
       const reading = trackLight(candidate);
-      const presence = light.update(nextLight > 0);
+      const presence = light.update(nextLight > 0 || lights.length > 0);
       latestLight = reading && candidate ? { score: candidate.score, ...reading }
-        : presence ? { score: nextLight || latestLight?.score || COCO_THRESHOLD } : null;
+        : presence ? { score: Math.max(nextLight, candidate?.score ?? 0) || latestLight?.score || COCO_THRESHOLD } : null;
       publish();
     },
     onClear: () => {

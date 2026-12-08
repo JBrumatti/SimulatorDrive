@@ -1,11 +1,11 @@
 # Reconhecimento visual no Driver
 
-A Camera usa o MediaPipe no telemóvel com dois modelos. O EfficientDet-Lite0 INT8 reconhece STOP e semáforos. O modelo H7 reconhece a placa azul de passagem para peões. Pelo WebSocket seguem apenas os resultados da análise.
+A Camera usa o MediaPipe no telemóvel com dois modelos. O EfficientDet-Lite0 INT8 reconhece STOP e indica a presença de semáforos. O modelo H7 reconhece a placa azul de passagem para peões. A cor do semáforo vem de um detetor próprio para o [semáforo impresso em papel](#semáforo-impresso-em-papel). Pelo WebSocket seguem apenas os resultados da análise.
 
 ## Classes e limiar
 
 - **STOP:** classe `stop sign`, com pontuação mínima inclusiva **0,40**.
-- **Semáforo:** classe `traffic light`, com pontuação mínima inclusiva **0,40**. A Camera analisa os píxeis luminosos e saturados no recorte. Em semáforos de três luzes verticais, procura vermelho em cima, amarelo ao centro e verde em baixo. Em semáforos horizontais, usa a mesma ordem da esquerda para a direita. Com cor indeterminada, o Driver mostra **Semáforo detetado**.
+- **Semáforo:** a cor é lida pelo detetor de semáforo impresso (`paperTrafficLight.ts`), sem depender do modelo COCO. Procura uma lâmpada acesa e redonda dentro de uma caixa escura, com as outras duas lâmpadas apagadas e papel claro à volta. A cor tem de concordar com a posição: vermelho em cima, amarelo ao centro e verde em baixo, ou da esquerda para a direita num semáforo horizontal. A classe `traffic light` do COCO, com pontuação mínima **0,40**, e um semáforo encontrado sem cor confirmada dão apenas o aviso **Semáforo detetado**.
 - **Sinal azul de passadeira H7:** classe `pedestrian crossing sign` do modelo `h7-v1.tflite`, com pontuação mínima inclusiva **0,56**. Mostra **Sinal de passadeira detetado** quando a altura visível da deteção atinge **15% do lado mais curto da imagem**, em paisagem ou retrato. O A16a triangular e as riscas no chão ficam fora desta deteção. [Referência do H7](https://diariodarepublica.pt/dr/legislacao-consolidada/decreto-regulamentar/1998-169035729-183375576).
 
 As etiquetas estão incluídas nos ficheiros TFLite. A pontuação do modelo pode variar com a luz, o tamanho do sinal na imagem e o ângulo da câmara.
@@ -18,7 +18,7 @@ O vídeo é analisado até cinco vezes por segundo para STOP e semáforo e até 
 2. `frontend/src/services/trafficDetection.ts` carrega MediaPipe 0.10.21 do jsDelivr. O modelo de STOP e semáforo vem do Google Cloud Storage. O modelo H7 é incluído na compilação e servido pela própria aplicação em `/models/h7-v1.tflite`.
 3. Cada detetor analisa a captura com o seu intervalo e limiar. O H7 recebe uma imagem de 320 × 320 com as proporções do fotograma preservadas. Se o modelo H7 falhar, a Camera limpa a deteção de passadeira e mostra que está indisponível. STOP e semáforo continuam a ser analisados pelo modelo padrão.
 4. `frontend/src/App.tsx` envia `traffic-detection`. O backend valida a mensagem em `backend/app/api/protocol.py` e publica o estado da sessão em `backend/app/session/manager.py`.
-5. `frontend/src/components/AlertOverlay.tsx` apresenta os avisos no Driver. `trafficLight.ts` seleciona um semáforo, classifica o recorte e verifica a continuidade da deteção entre fotogramas.
+5. `frontend/src/components/AlertOverlay.tsx` apresenta os avisos no Driver. Em cada análise do modelo padrão, `trafficLight.ts` copia o fotograma para 320 px no lado maior, chama `detectPaperTrafficLights()`, seleciona um semáforo e verifica a continuidade da deteção entre fotogramas.
 
 Os modelos são carregados uma vez por ativação. O carregamento inicial do runtime e do modelo padrão requer acesso à Internet.
 
@@ -50,9 +50,24 @@ INFO: Camera: sessao=pista captura=... seq=24 detecoes=nenhuma motivo=atualizaca
 
 ## Executar
 
-Para a demonstração Python independente, basta `python3 camera.py`. Usa as mesmas classes e limiar 0,40, com confirmação em dois fotogramas; não faz classificação de cor nem de passadeira. [Opções da demonstração](demo-efficientdet.md).
-
 Para a aplicação, compilar com `npm --prefix frontend run build`, reiniciar o backend e recarregar Camera e Driver.
+
+## Semáforo impresso em papel
+
+Imprime as três folhas de `tools/semaforos/semaforo-a4.pdf` (A4, escala 100%, a cores), uma por cor. Cada folha tem uma caixa preta de 21,5 cm com lâmpadas de 5,5 cm: a acesa a cores e as outras duas em cinzento-escuro. Para mudar o sinal, troca a folha. Para voltar a gerar o PDF, usa `python3 tools/semaforos/semaforos.py modelo`.
+
+- Usa papel mate. O papel brilhante cria reflexos brancos sobre a lâmpada, a causa mais frequente de falhas na validação.
+- Deixa a margem branca à volta da caixa visível e fixa a folha plana, de frente para a câmara.
+- Ilumina a folha de forma uniforme. Luz quente ou fria é corrigida pela margem branca, mas uma sombra forte sobre a lâmpada reduz a leitura.
+- Distância de leitura: a leitura é fiável quando a caixa ocupa pelo menos 15% do lado mais curto da imagem, entre 1,5 e 2 m com uma câmara de telemóvel típica. Mais longe, a leitura passa a ser ocasional e o Driver mostra no máximo o aviso genérico.
+
+Com este modelo, o limite inicial de travagem `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE=0.12` corresponde a uma distância da ordem de 2 a 2,5 m. A calibração para a pista fica para a etapa que define o comportamento depois da identificação.
+
+### Avaliação
+
+`tools/semaforos/semaforos.py conjunto <pasta> --seed N` gera imagens sintéticas de papel fotografado com escala, rotação, perspetiva, luz fraca, quente e fria, sombra, reflexo, impressão desbotada, desfocagem, ruído e JPEG. Inclui controlos: STOP, objetos coloridos, semáforo apagado, duas lâmpadas acesas, cor na posição errada e cena vazia. `node tools/semaforos/avaliar.ts <pasta> --falhas` corre o mesmo código TypeScript do telemóvel e mostra a matriz de confusão, os resultados por tamanho e estilo e o motivo de cada rejeição.
+
+No conjunto reservado (semente 2026, 180 semáforos e 60 controlos), não usado na afinação, o detetor acertou 99,4% dos semáforos com pelo menos 15% do fotograma (155/156) e 54% dos mais pequenos. Não houve vermelhos falsos e 59 de 60 controlos ficaram sem cor. O falso positivo foi um quadrado amarelo pequeno sobre um fundo preto. No Chrome do PC, a análise demorou 2,7 ms de mediana e 4,7 ms no percentil 95. Um vídeo sintético com o modelo vermelho, amarelo e verde, um STOP e uma cena vazia passou pela Camera e pelo Driver: as três cores, o STOP e a limpeza dos avisos apareceram no Driver em todas as voltas. O ensaio com as folhas impressas e o telemóvel montado no Thymio está pendente.
 
 ## Modelo H7 e validação
 
