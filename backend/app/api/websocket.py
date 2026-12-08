@@ -47,13 +47,13 @@ def handle_control(
 ) -> str | None:
     kind = message["type"]
     if kind == "horn":
-        if type(message.get("active")) is not bool:
+        if type(message.get("active")) is not bool or message.get("sound", "music") not in ("music", "horn"):
             return "invalid-message"
         if not secure:
             participant.put_nowait({"type": "error", "code": "https-required", "recoverable": True,
                                     "command": kind})
             return None
-        accepted = session.set_horn(message["active"])
+        accepted = session.set_horn(message["active"], message.get("sound", "music"))
     elif kind == "turn-signal":
         if message.get("side") not in ("off", "left", "right", "both"):
             return "invalid-message"

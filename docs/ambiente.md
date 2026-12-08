@@ -148,7 +148,7 @@ O vídeo WebRTC segue diretamente entre os dispositivos, sem servidores ICE exte
 
 O vídeo ocupa a área principal. Sensores e piscas ficam no canto superior direito;
 os avisos surgem à esquerda sem deslocar os controlos. Em baixo, tens travão à
-esquerda, buzina ao centro e acelerador à direita. Toca em **Ativar direção** e
+esquerda, buzina e música ao centro e acelerador à direita. Toca em **Ativar direção** e
 aceita a permissão quando necessário. O ecrã inteiro é acessível pelo ícone no
 canto superior direito. Percentagens, ângulos, estados normais repetidos e
 diagnóstico foram retirados da vista. As falhas de ligação/controlo continuam visíveis.
@@ -262,7 +262,19 @@ que desligar o backend interrompe os piscas após cerca de 1 s. Depois verifica
 condução, travagem e paragem automática com piscas ligados. Estes ensaios físicos
 ainda não foram executados no equipamento real.
 
-### Buzina com o ficheiro local
+### Buzina e música
+
+**Buzina** toca um "bi-bi" gerado pelo próprio Thymio: dois toques de onda
+quadrada a 440 Hz, com cerca de 0,75 s no total, sem precisar de cartão. Cada
+toque no botão toca o "bi-bi" completo; tocar durante o som recomeça-o. O
+Thymio só reproduz um som de cada vez: a buzina interrompe a música e a música
+não retoma sozinha.
+
+No ensaio físico, confirma sem cartão: a buzina toca e não aparece aviso de
+cartão; dois toques seguidos recomeçam o som; com a música a tocar, a buzina
+interrompe-a. Estes ensaios ainda não foram feitos no robô real.
+
+**Música** usa o ficheiro do cartão microSD.
 
 O ficheiro `robot/sdcard/P0.wav` está preparado a partir do MP3 de
 `backend/app/robot/music`, com o áudio completo. Usa cartão FAT32, de preferência
@@ -270,7 +282,7 @@ pequeno (o utilizador indicou 2 GB ou menos). Formatar apaga os ficheiros;
 se já é FAT32 não é necessário formatar. Copia P0.wav para a raiz, ejeta-o e
 insere-o com o Thymio desligado. Reinicia o backend e atualiza o Driver.
 
-**Buzina** funciona com um toque para iniciar e outro para parar. Não precisa de
+**Música** funciona com um toque para iniciar e outro para parar. Não precisa de
 ativar direção e não inicia motores. O Driver mostra confirmação pendente,
 reprodução ativa e cartão ausente; repetir ou sair da sessão não deixa um
 pedido antigo reiniciar o áudio. Para regenerar: `.venv/bin/python robot/prepare_horn.py`
