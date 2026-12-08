@@ -11,6 +11,8 @@ CLIENT_ROLES = {
     "stop": ("driver",),
     "turn-signal": ("driver",),
     "horn": ("driver",),
+    "high-beam": ("driver",),
+    "high-beam-status": ("camera",),
     "camera-status": ("camera",),
     "stop-detection": ("camera",),
     "traffic-detection": ("camera",),
@@ -24,6 +26,7 @@ CLIENT_ROLES = {
 }
 VIDEO_STATES = ("playing", "stalled", "blocked", "failed")
 TRAFFIC_LIGHT_COLORS = ("red", "yellow", "green")
+HIGH_BEAM_STATES = ("on", "off", "unsupported", "failed")
 MESSAGE_LIMITS = {
     "offer": 64 * 1024, "answer": 64 * 1024, "ice-candidate": 4 * 1024,
     "preview-offer": 64 * 1024, "preview-answer": 64 * 1024, "preview-ice-candidate": 4 * 1024,
@@ -157,6 +160,7 @@ def session_status(
     traffic_light_alert: dict | None = None,
     crossing_alert: dict | None = None,
     traffic_light_blocked: bool = False,
+    high_beam: dict | None = None,
 ) -> dict[str, object]:
     return {
         "type": "status",
@@ -170,4 +174,5 @@ def session_status(
         "trafficLightAlert": traffic_light_alert,
         "trafficLightBlocked": traffic_light_blocked,
         "crossingAlert": crossing_alert,
+        "highBeam": high_beam or {"requested": False, "state": "off"},
     }

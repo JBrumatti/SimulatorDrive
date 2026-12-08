@@ -44,6 +44,9 @@ class Session:
     driver_video: str | None = None
     driver_motion: dict[str, object] | None = None
     last_drive_at: int | None = None
+    # Máximos: pedido do Driver e estado do flash confirmado pela Camera.
+    high_beam_requested: bool = False
+    high_beam_state: str = "off"
 
     monitor_changed: Callable[[], None] = field(default=lambda: None, repr=False)
     session_id: str = ""
@@ -87,6 +90,8 @@ class Session:
         vision_logger.info("Camera: sessao=%s captura=%s estado=%s.", self.session_id or "—",
                            self.capture_id or "—", "captura iniciada" if streaming else "captura parada")
         self.driver_video = None
+        if not streaming:
+            self.high_beam_state = "off"
         if not streaming and self.pair_id is not None:
             self.pair_id = uuid4().hex
         self.publish_status()
@@ -174,6 +179,19 @@ class Session:
     def set_turn_signal(self, side: str) -> bool:
         return self.physical.set_turn_signal(self, side)
 
+    def set_high_beam(self, active: bool) -> None:
+        if self.high_beam_requested != active:
+            self.high_beam_requested = active
+            self.publish_status()
+
+    def report_high_beam(self, state: str) -> None:
+        # Sem captura ativa, o flash está apagado, mesmo que chegue um relatório atrasado.
+        if not self.camera_streaming:
+            state = "off"
+        if self.high_beam_state != state:
+            self.high_beam_state = state
+            self.publish_status()
+
     def set_horn(self, active: bool, sound: str = "music") -> bool:
         return self.physical.set_horn(self, active, sound)
 
@@ -189,6 +207,7 @@ class Session:
             traffic_light_alert=self.traffic_light_alert,
             traffic_light_blocked=self.traffic_light_blocked,
             crossing_alert=self.crossing_alert,
+            high_beam={"requested": self.high_beam_requested, "state": self.high_beam_state},
         )
         arm_id = self.physical.arm_id if self.physical.owner is self else None
         for role, participant in self.participants.items():
@@ -283,7 +302,9 @@ class SessionManager:
                                session_id, session.capture_id or "—")
             session.camera_streaming = False
             session.capture_id = None
+            session.high_beam_state = "off"
         else:
+            session.high_beam_requested = False
             session.driver_motion = None
             session.last_drive_at = None
             clear_signal = getattr(self.physical, "clear_turn_signal", None)
