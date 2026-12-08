@@ -12,6 +12,8 @@ PROGRAM_PATH = Path(__file__).resolve().parents[3] / "robot" / "aseba" / "watchd
 ACK_TIMEOUT = 0.18
 PROBE_TIMEOUT = 0.15
 PROBE_ATTEMPTS = 3
+# Logo após carregar o programa, o rádio pode demorar 0,4–0,7 s a responder.
+STARTUP_PROBE_ATTEMPTS = 13
 logger = logging.getLogger("uvicorn.error").getChild("thymio")
 
 
@@ -168,18 +170,18 @@ class ThymioLink:
         if error is not None:
             raise RuntimeError(f"Evento sd_horn recusado pelo TDM: {error}")
 
-    async def probe(self, seq: int):
+    async def probe(self, seq: int, attempts: int = PROBE_ATTEMPTS):
         # A consulta é idempotente. Uma resposta perdida com o robô
         # desarmado não precisa de provocar o recarregamento do programa.
-        for attempt in range(1, PROBE_ATTEMPTS + 1):
+        for attempt in range(1, attempts + 1):
             try:
                 ack = await self.exchange("sd_probe", [seq], (4, seq, 0), timeout=PROBE_TIMEOUT)
             except TimeoutError:
-                if attempt == PROBE_ATTEMPTS:
+                if attempt == attempts:
                     raise
             else:
                 logger.info("TDM confirmado: sd_probe seq=%d tentativa=%d/%d.",
-                            seq, attempt, PROBE_ATTEMPTS)
+                            seq, attempt, attempts)
                 return ack
 
     async def exchange(
