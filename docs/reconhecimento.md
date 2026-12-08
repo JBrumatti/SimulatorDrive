@@ -10,7 +10,7 @@ A Camera usa o MediaPipe no telemóvel com dois modelos. O EfficientDet-Lite0 IN
 
 As etiquetas estão incluídas nos ficheiros TFLite. A pontuação do modelo pode variar com a luz, o tamanho do sinal na imagem e o ângulo da câmara.
 
-O vídeo é analisado até cinco vezes por segundo para STOP e semáforo e até três para o H7. Duas análises positivas de fotogramas distintos confirmam cada classe. Duas negativas limpam o aviso de presença. A indicação de cor exige duas análises da mesma cor no mesmo semáforo e recua de imediato para o aviso de presença se essa leitura deixar de se confirmar.
+O vídeo é analisado até cinco vezes por segundo para STOP e semáforo e até três para o H7. Duas análises positivas de fotogramas distintos confirmam cada classe. Duas negativas limpam o aviso de presença. A cor é confirmada quando duas das últimas três análises do mesmo semáforo a leem. Uma leitura isolada de outra cor não muda a cor mostrada. Até três análises seguidas sem o semáforo (cerca de 0,6 s, por exemplo com a mão à frente da folha) mantêm a cor confirmada. À quarta falha, a cor é limpa. O semáforo é considerado o mesmo enquanto o centro da caixa se desloca menos de metade do seu tamanho.
 
 ## Onde são feitas as chamadas
 
@@ -26,7 +26,7 @@ Os modelos são carregados uma vez por ativação. O carregamento inicial do run
 
 O backend considera os semáforos cujo centro da caixa está entre 25% e 75% da largura e nos 75% superiores do fotograma. A Camera dá prioridade a uma deteção nessa zona. Se houver várias candidatas na zona, publica o aviso de presença. Para a travagem, o maior lado visível da caixa, em píxeis, tem de ocupar pelo menos `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE` do lado mais curto do fotograma. O valor inicial é `0.12` (12%).
 
-O vermelho confirmado nessa zona bloqueia o avanço da sessão. Se houver avanço pedido, em envio ou confirmado, o controlador revoga a autorização de marcha e envia `sd_stop` pelo TDM. O Driver e o painel mostram o motivo e o estado da confirmação. A partir de zero confirmado, um novo gesto no **Travão / Ré** permite recuar. O amarelo e a perda da leitura mantêm um bloqueio já ativo. O verde liberta o avanço quando a Camera confirma a mesma deteção ou volta a encontrá-la com uma caixa muito sobreposta à última posição conhecida. O Driver volta a premir o acelerador para retomar.
+O vermelho confirmado nessa zona bloqueia o avanço da sessão. Se houver avanço pedido, em envio ou confirmado, o controlador revoga a autorização de marcha e envia `sd_stop` pelo TDM. O Driver e o painel mostram o motivo e o estado da confirmação. A partir de zero confirmado, um novo gesto no **Travão / Ré** permite recuar. O amarelo e a perda da leitura mantêm um bloqueio já ativo. O verde confirmado na mesma zona liberta o avanço, se o seu tamanho for pelo menos metade do último vermelho visto. Não tem de ser a mesma deteção nem estar na mesma posição, porque as folhas são trocadas à mão e cada aproximação tem um só semáforo. Um verde pequeno, mais distante, não liberta. O Driver volta a premir o acelerador para retomar.
 
 Na primeira utilização, monta a Camera para a frente e usa um semáforo de três luzes a comandar cada aproximação. Começa com as rodas levantadas e confirma a sequência de avisos e a paragem. Na pista fechada, a baixa velocidade, observa a posição do robô em relação à linha. Se o vermelho só bloquear demasiado perto, reduz `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE` no `.env` e reinicia o backend. Aumenta-o se a paragem ocorrer demasiado cedo. O ângulo da câmara, o tamanho do semáforo, a luz e a velocidade afetam a distância efetiva. Mede-a na pista com a configuração usada. [Guia de ensaio pelo dongle](ambiente.md#ensaio-físico-pelo-dongle).
 
@@ -45,7 +45,9 @@ INFO: Camera: sessao=pista captura=... seq=12 detecoes=STOP (modelo=43%) motivo=
 INFO: Camera: sessao=pista captura=... seq=18 detecoes=semáforo vermelho (modelo=51%); passadeira (sinal) motivo=atualizacao.
 INFO: Avanço bloqueado por vermelho: sessao=pista captura=... seq=18 semaforo=1 tamanho=0.135.
 INFO: Paragem confirmada pelo Thymio: red-light
-INFO: Camera: sessao=pista captura=... seq=24 detecoes=nenhuma motivo=atualizacao.
+INFO: Camera: sessao=pista captura=... seq=31 detecoes=semáforo verde (modelo=100%) motivo=atualizacao.
+INFO: Avanço desbloqueado por verde: sessao=pista captura=... seq=31 semaforo=2 tamanho=0.330 vermelho=0.390.
+INFO: Camera: sessao=pista captura=... seq=40 detecoes=nenhuma motivo=atualizacao.
 ```
 
 ## Executar

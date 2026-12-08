@@ -89,7 +89,7 @@ no Thymio continuam necessários.
 
 ### Deteção de sinais de trânsito
 
-A Camera usa MediaPipe 0.10.21. O EfficientDet-Lite0 INT8 analisa STOP e semáforos até cinco vezes por segundo com limiar de 0,40. O modelo H7 analisa a placa azul até três vezes por segundo com limiar de 0,56. Cada aviso de presença exige dois fotogramas distintos positivos e desaparece após duas análises negativas. A cor exige duas análises consecutivas na mesma deteção. [Reconhecimento visual](reconhecimento.md).
+A Camera usa MediaPipe 0.10.21. O EfficientDet-Lite0 INT8 analisa STOP e semáforos até cinco vezes por segundo com limiar de 0,40. O modelo H7 analisa a placa azul até três vezes por segundo com limiar de 0,56. Cada aviso de presença exige dois fotogramas distintos positivos e desaparece após duas análises negativas. A cor exige duas leituras iguais nas últimas três análises do mesmo semáforo e tolera até três análises sem deteção. [Reconhecimento visual](reconhecimento.md).
 
 O relatório usa o `captureId` da captura ativa e uma sequência inteira crescente:
 

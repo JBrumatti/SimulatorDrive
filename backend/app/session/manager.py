@@ -9,7 +9,7 @@ from ..api.protocol import session_status
 from ..config import DEFAULT_TRAFFIC_LIGHT_MIN_SIZE
 from ..robot.controller import PhysicalController
 from ..video.preview import PreviewRelay
-from ..vision.traffic_light import TrackedTrafficLight, is_in_approach_window
+from ..vision.traffic_light import is_in_approach_window
 
 vision_logger = logging.getLogger("uvicorn.error").getChild("vision")
 
@@ -49,11 +49,12 @@ class Session:
     session_id: str = ""
     traffic_light_min_size: float = DEFAULT_TRAFFIC_LIGHT_MIN_SIZE
     _vision_log_state: tuple | None = field(default=None, repr=False)
-    _red_light: TrackedTrafficLight | None = field(default=None, init=False, repr=False)
+    # Size of the last red seen in the approach while forward motion is blocked.
+    _red_light_size: float | None = field(default=None, init=False, repr=False)
 
     @property
     def traffic_light_blocked(self) -> bool:
-        return self._red_light is not None
+        return self._red_light_size is not None
 
     def _log_traffic_detection(self, reason: str) -> None:
         crossing = self.crossing_alert or {}
@@ -136,20 +137,22 @@ class Session:
     def _observe_traffic_light(self, capture_id: str, light: dict | None) -> None:
         if not light or "color" not in light or not is_in_approach_window(light["box"]):
             return
-        observed = TrackedTrafficLight(capture_id, light["trackId"], light["box"])
-        if self._red_light is not None:
-            if not self._red_light.matches(observed):
-                return
-            if light["color"] == "green":
-                self._red_light = None
-                vision_logger.info("Avanço desbloqueado por verde: sessao=%s captura=%s seq=%d semaforo=%d.",
-                                   self.session_id, capture_id, self.vision_seq, observed.track_id)
-            else:
-                self._red_light = observed
-        elif light["color"] == "red" and light["size"] >= self.traffic_light_min_size:
-            self._red_light = observed
+        # One light commands each approach, and printed signs are swapped by hand, so a
+        # confirmed green in the approach releases the block without matching the red's
+        # position. It must look at least half as large, so a distant light cannot.
+        size = light["size"]
+        if self._red_light_size is not None:
+            if light["color"] == "red":
+                self._red_light_size = size
+            elif light["color"] == "green" and size >= 0.5 * self._red_light_size:
+                vision_logger.info("Avanço desbloqueado por verde: sessao=%s captura=%s seq=%d semaforo=%d "
+                                   "tamanho=%.3f vermelho=%.3f.", self.session_id, capture_id, self.vision_seq,
+                                   light["trackId"], size, self._red_light_size)
+                self._red_light_size = None
+        elif light["color"] == "red" and size >= self.traffic_light_min_size:
+            self._red_light_size = size
             vision_logger.info("Avanço bloqueado por vermelho: sessao=%s captura=%s seq=%d semaforo=%d tamanho=%.3f.",
-                               self.session_id, capture_id, self.vision_seq, observed.track_id, light["size"])
+                               self.session_id, capture_id, self.vision_seq, light["trackId"], size)
             self.physical.stop_for_red_light(self)
 
     def relay_signal(self, role: str, message: dict[str, object]) -> None:
