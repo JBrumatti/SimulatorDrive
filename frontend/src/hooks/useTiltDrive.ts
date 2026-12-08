@@ -28,7 +28,6 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
   const heldPedals = useRef(new Set<Pedal>());
   const robotPhase = useRef<SessionStatus["robot"]["phase"]>("unavailable");
   const confirmedTargets = useRef<[number | null, number | null]>([null, null]);
-  const forwardBlocked = useRef(false);
   const [pedals, setPedals] = useState(ramp.current.snapshot());
   const [phase, setPhase] = useState<DriveState["phase"]>("idle");
   const [input, setInput] = useState<"off" | "requesting" | "on">("off");
@@ -70,11 +69,6 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     if (!sample || heldPedals.current.has(pedal)) return;
     const state = drive.current;
     if (state.phase !== "idle" && state.phase !== "arming" && state.phase !== "armed") return;
-    if (pedal === "accelerator" && forwardBlocked.current) {
-      const brakingReverse = (ramp.current.direction === -1 && ramp.current.magnitude > 0)
-        || confirmedTargets.current.some((target) => target !== null && target < 0);
-      if (!brakingReverse && !heldPedals.current.has("brake")) return;
-    }
     heldPedals.current.add(pedal);
     if (state.phase === "idle") {
       if (heldPedals.current.size !== 1 || robotPhase.current !== "idle"
@@ -118,7 +112,6 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
     capture.current = null;
     reading.current = null;
     confirmedTargets.current = [null, null];
-    forwardBlocked.current = false;
     robotPhase.current = "unavailable";
     ramp.current.direction = 1;
     transition({ phase: "idle" });
@@ -130,8 +123,6 @@ export function useTiltDrive(send: (command: ControlCommand) => boolean) {
   function receiveStatus(status: SessionStatus) {
     confirmedTargets.current = [status.robot.left, status.robot.right];
     robotPhase.current = status.robot.phase;
-    forwardBlocked.current = status.trafficLightBlocked;
-    if (forwardBlocked.current && startingGesture.current === "accelerator") startingGesture.current = null;
     const state = drive.current;
     const { phase } = status.robot;
     if (phase === "unconfirmed" || phase === "unavailable") {

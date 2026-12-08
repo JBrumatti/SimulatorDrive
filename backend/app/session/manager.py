@@ -6,10 +6,8 @@ from time import monotonic
 from uuid import uuid4
 
 from ..api.protocol import session_status
-from ..config import DEFAULT_TRAFFIC_LIGHT_MIN_SIZE
 from ..robot.controller import PhysicalController
 from ..video.preview import PreviewRelay
-from ..vision.traffic_light import is_in_approach_window
 
 vision_logger = logging.getLogger("uvicorn.error").getChild("vision")
 
@@ -50,14 +48,7 @@ class Session:
 
     monitor_changed: Callable[[], None] = field(default=lambda: None, repr=False)
     session_id: str = ""
-    traffic_light_min_size: float = DEFAULT_TRAFFIC_LIGHT_MIN_SIZE
     _vision_log_state: tuple | None = field(default=None, repr=False)
-    # Size of the last red seen in the approach while forward motion is blocked.
-    _red_light_size: float | None = field(default=None, init=False, repr=False)
-
-    @property
-    def traffic_light_blocked(self) -> bool:
-        return self._red_light_size is not None
 
     def _log_traffic_detection(self, reason: str) -> None:
         crossing = self.crossing_alert or {}
@@ -136,29 +127,7 @@ class Session:
         self.traffic_light_alert = {key: light[key] for key in ("score", "color") if key in light} if light else None
         self.crossing_alert = crossing if crossing["sign"] or crossing["stripes"] else None
         self._log_traffic_detection("atualizacao")
-        self._observe_traffic_light(capture_id, light)
         self.publish_status()
-
-    def _observe_traffic_light(self, capture_id: str, light: dict | None) -> None:
-        if not light or "color" not in light or not is_in_approach_window(light["box"]):
-            return
-        # One light commands each approach, and printed signs are swapped by hand, so a
-        # confirmed green in the approach releases the block without matching the red's
-        # position. It must look at least half as large, so a distant light cannot.
-        size = light["size"]
-        if self._red_light_size is not None:
-            if light["color"] == "red":
-                self._red_light_size = size
-            elif light["color"] == "green" and size >= 0.5 * self._red_light_size:
-                vision_logger.info("Avanço desbloqueado por verde: sessao=%s captura=%s seq=%d semaforo=%d "
-                                   "tamanho=%.3f vermelho=%.3f.", self.session_id, capture_id, self.vision_seq,
-                                   light["trackId"], size, self._red_light_size)
-                self._red_light_size = None
-        elif light["color"] == "red" and size >= self.traffic_light_min_size:
-            self._red_light_size = size
-            vision_logger.info("Avanço bloqueado por vermelho: sessao=%s captura=%s seq=%d semaforo=%d tamanho=%.3f.",
-                               self.session_id, capture_id, self.vision_seq, light["trackId"], size)
-            self.physical.stop_for_red_light(self)
 
     def relay_signal(self, role: str, message: dict[str, object]) -> None:
         if not self.camera_streaming or self.pair_id != message["pairId"]:
@@ -205,7 +174,6 @@ class Session:
             capture_id=self.capture_id,
             stop_alert=self.stop_alert,
             traffic_light_alert=self.traffic_light_alert,
-            traffic_light_blocked=self.traffic_light_blocked,
             crossing_alert=self.crossing_alert,
             high_beam={"requested": self.high_beam_requested, "state": self.high_beam_state},
         )
@@ -221,10 +189,9 @@ class Session:
 class SessionManager:
     """Atualizar as sessões sem esperar por operações de rede."""
 
-    def __init__(self, physical: PhysicalController, *, traffic_light_min_size=DEFAULT_TRAFFIC_LIGHT_MIN_SIZE) -> None:
+    def __init__(self, physical: PhysicalController) -> None:
         self._sessions: dict[str, Session] = {}
         self.physical = physical
-        self.traffic_light_min_size = traffic_light_min_size
         self.monitor_changed: Callable[[], None] = lambda: None
         self.preview: PreviewRelay | None = None
 
@@ -269,8 +236,7 @@ class SessionManager:
     def join(self, session_id: str, role: str) -> Session | None:
         session = self._sessions.get(session_id)
         if session is None:
-            session = Session(physical=self.physical, monitor_changed=self.monitor_changed, session_id=session_id,
-                              traffic_light_min_size=self.traffic_light_min_size)
+            session = Session(physical=self.physical, monitor_changed=self.monitor_changed, session_id=session_id)
             self._sessions[session_id] = session
         if role in session.participants:
             return None

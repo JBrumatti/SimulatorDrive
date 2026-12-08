@@ -30,7 +30,7 @@ O frontend usa a origem da página para chegar ao backend, com `ws://` em localh
 | `video-status` | Driver → servidor | `pairId` e `state` (`playing`, `stalled`, `blocked` ou `failed`). Alimenta o painel local com o estado observado no Driver. O servidor ignora relatórios de uma negociação anterior. |
 | `motion-sample` | Driver → servidor | `seq` crescente e `rotationRate` com `alpha`, `beta` e `gamma` em graus por segundo. Telemetria disponível com o Driver sozinho. |
 | `motion-ack` | Servidor → Driver | `seq` da amostra confirmada e `received` com o total aceite nessa ligação. |
-| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId`, `captureId`, `stopAlert`, `trafficLightAlert`, `trafficLightBlocked`, `crossingAlert`, `highBeam` (`requested` e `state`) e `robot` com `mode: "thymio"`, `left`, `right`, `stopReason`, `phase` e `detail`. Os alvos são inteiros assinados ou `null` quando não estão confirmados. Só o Driver autorizado recebe `armId`. |
+| `status` | Servidor → ambos | `driverConnected`, `cameraConnected`, `cameraStreaming`, `pairId`, `captureId`, `stopAlert`, `trafficLightAlert`, `crossingAlert`, `highBeam` (`requested` e `state`) e `robot` com `mode: "thymio"`, `left`, `right`, `stopReason`, `phase` e `detail`. Os alvos são inteiros assinados ou `null` quando não estão confirmados. Só o Driver autorizado recebe `armId`. |
 | `error` | Servidor → cliente | `code` como `role-in-use`, `invalid-message` ou `forbidden-message`. Uma recusa recuperável de comando inclui `recoverable: true` e o nome do `command`. |
 
 No teste do giroscópio, o Driver envia apenas amostras novas a até 10 Hz. Cada eixo é um número finito ou `null` e pelo menos um eixo tem valor numérico. A primeira amostra tem confirmação imediata. Depois, o servidor confirma a amostra mais recente no momento de cada atualização, com pelo menos um segundo entre confirmações. O servidor fecha com `1008` após `invalid-message` para um frame inválido ou `forbidden-message` para um tipo ou papel sem autorização.
@@ -79,7 +79,7 @@ uma paragem automática cancela essa intenção; outros toques durante a espera 
 
 Libertação fora do pedal, cancelamento de toque e perda de captura limpam a
 pressão correspondente. Espaço e Enter permitem manter o pedal focado premido.
-Paragem por obstáculo ou semáforo vermelho, perda de foco, mudança de orientação, expiração das leituras, página
+Paragem por obstáculo, perda de foco, mudança de orientação, expiração das leituras, página
 oculta e perda de ligação limpam a rampa e as pressões. A paragem continua a
 usar o caminho existente de confirmação, sem aguardar desaceleração normal.
 
@@ -104,7 +104,7 @@ O relatório usa o `captureId` da captura ativa e uma sequência inteira crescen
 
 Só a Camera pode enviar relatórios. Captura antiga/inativa e sequência repetida são ignoradas. Os relatórios renovam-se pelo menos a cada 500 ms enquanto há fotogramas. Dois segundos sem atualização, paragem da captura ou saída da Camera limpam o estado. O relatório antigo `stop-detection` também aceita STOP a partir de 0,40 para compatibilidade.
 
-O `status` inclui `stopAlert: {"label":"stop","score":0.43}`, `trafficLightAlert: {"score":0.51,"color":"red"}` e `crossingAlert: {"sign":true,"stripes":false}` enquanto os respetivos avisos estão ativos. A propriedade `color` é omitida no aviso de presença. Cada campo fica a `null` quando inativo. O booleano `trafficLightBlocked` indica se o backend bloqueia o avanço da sessão. O motivo de paragem por semáforo é `robot.stopReason: "red-light"`. O avanço fica bloqueado até à confirmação de verde no mesmo semáforo, inclusive quando a Camera deixa de publicar. A entrada tardia do Driver recebe o estado atual. Os cartões aparecem em sobreposição no canto superior esquerdo sem alterar o tamanho do vídeo nem os controlos. [Paragem no vermelho](reconhecimento.md#paragem-no-vermelho).
+O `status` inclui `stopAlert: {"label":"stop","score":0.43}`, `trafficLightAlert: {"score":0.51,"color":"red"}` e `crossingAlert: {"sign":true,"stripes":false}` enquanto os respetivos avisos estão ativos. A propriedade `color` é omitida no aviso de presença. Cada campo fica a `null` quando inativo. O semáforo é só um aviso: não para o robô nem bloqueia o avanço. A entrada tardia do Driver recebe o estado atual. Os cartões aparecem em sobreposição no canto superior esquerdo sem alterar o tamanho do vídeo nem os controlos. [Semáforo na aproximação](reconhecimento.md#semáforo-na-aproximação).
 
 ### Negociação do vídeo
 

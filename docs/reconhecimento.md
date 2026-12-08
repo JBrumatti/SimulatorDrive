@@ -22,19 +22,15 @@ O vídeo é analisado até cinco vezes por segundo para STOP e semáforo e até 
 
 Os modelos são carregados uma vez por ativação. O carregamento inicial do runtime e do modelo padrão requer acesso à Internet.
 
-## Paragem no vermelho
+## Semáforo na aproximação
 
-O backend considera os semáforos cujo centro da caixa está entre 25% e 75% da largura e nos 75% superiores do fotograma. A Camera dá prioridade a uma deteção nessa zona. Se houver várias candidatas na zona, publica o aviso de presença. Para a travagem, o maior lado visível da caixa, em píxeis, tem de ocupar pelo menos `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE` do lado mais curto do fotograma. O valor inicial é `0.12` (12%).
-
-O vermelho confirmado nessa zona bloqueia o avanço da sessão. Se houver avanço pedido, em envio ou confirmado, o controlador revoga a autorização de marcha e envia `sd_stop` pelo TDM. O Driver e o painel mostram o motivo e o estado da confirmação. A partir de zero confirmado, um novo gesto no **Travão / Ré** permite recuar. O amarelo e a perda da leitura mantêm um bloqueio já ativo. O verde confirmado na mesma zona liberta o avanço, se o seu tamanho for pelo menos metade do último vermelho visto. Não tem de ser a mesma deteção nem estar na mesma posição, porque as folhas são trocadas à mão e cada aproximação tem um só semáforo. Um verde pequeno, mais distante, não liberta. O Driver volta a premir o acelerador para retomar.
-
-Na primeira utilização, monta a Camera para a frente e usa um semáforo de três luzes a comandar cada aproximação. Começa com as rodas levantadas e confirma a sequência de avisos e a paragem. Na pista fechada, a baixa velocidade, observa a posição do robô em relação à linha. Se o vermelho só bloquear demasiado perto, reduz `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE` no `.env` e reinicia o backend. Aumenta-o se a paragem ocorrer demasiado cedo. O ângulo da câmara, o tamanho do semáforo, a luz e a velocidade afetam a distância efetiva. Mede-a na pista com a configuração usada. [Guia de ensaio pelo dongle](ambiente.md#ensaio-físico-pelo-dongle).
+A Camera dá prioridade aos semáforos cujo centro da caixa está entre 25% e 75% da largura e nos 75% superiores do fotograma. Se houver várias candidatas nessa zona, publica só o aviso de presença. A cor detetada é apenas um aviso no Driver: o vermelho não para o robô nem bloqueia o acelerador. O condutor decide.
 
 ## Popups e limpeza
 
 Os avisos ficam sobrepostos no canto superior esquerdo do vídeo, com posicionamento absoluto. O aparecimento de um cartão não altera a altura do vídeo, a largura/margem do painel ou a posição dos pedais. Os sensores/piscas mantêm-se à direita e o acelerador mantém a sua posição habitual.
 
-Os relatórios renovam-se pelo menos a cada 500 ms enquanto há novos fotogramas. A perda de fotogramas limpa as deteções locais e dois segundos sem relatórios limpam os avisos de visão no backend. Parar ou desligar a Camera invalida a captura. Um bloqueio de avanço já ativo mantém-se na sessão até à confirmação do verde.
+Os relatórios renovam-se pelo menos a cada 500 ms enquanto há novos fotogramas. A perda de fotogramas limpa as deteções locais e dois segundos sem relatórios limpam os avisos de visão no backend. Parar ou desligar a Camera invalida a captura.
 
 ## Logs
 
@@ -43,10 +39,7 @@ O terminal do backend mostra início/fim da captura e mudanças de deteção, se
 ```text
 INFO: Camera: sessao=pista captura=... seq=12 detecoes=STOP (modelo=43%) motivo=atualizacao.
 INFO: Camera: sessao=pista captura=... seq=18 detecoes=semáforo vermelho (modelo=51%); passadeira (sinal) motivo=atualizacao.
-INFO: Avanço bloqueado por vermelho: sessao=pista captura=... seq=18 semaforo=1 tamanho=0.135.
-INFO: Paragem confirmada pelo Thymio: red-light
 INFO: Camera: sessao=pista captura=... seq=31 detecoes=semáforo verde (modelo=100%) motivo=atualizacao.
-INFO: Avanço desbloqueado por verde: sessao=pista captura=... seq=31 semaforo=2 tamanho=0.330 vermelho=0.390.
 INFO: Camera: sessao=pista captura=... seq=40 detecoes=nenhuma motivo=atualizacao.
 ```
 
@@ -70,8 +63,6 @@ O ficheiro `tools/semaforos/semaforo-a4.pdf` é a referência de desenho para tr
 - Deixa a margem branca à volta da caixa visível e fixa a folha plana, de frente para a câmara.
 - Ilumina a folha de forma uniforme. Luz quente ou fria é corrigida pela margem branca, mas uma sombra forte sobre a lâmpada reduz a leitura.
 - Uma caixa mais pequena ocupa menos píxeis à mesma distância. Usa como referência a proporção da caixa no vídeo e verifica-a com o enquadramento do telemóvel da pista.
-
-O limite inicial de travagem `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE=0.12` corresponde a 12% do lado mais curto do fotograma. A distância em metros varia com o tamanho físico da impressão e o enquadramento da Camera.
 
 ### Avaliação
 

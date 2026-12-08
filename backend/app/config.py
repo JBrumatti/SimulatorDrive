@@ -9,7 +9,6 @@ from dotenv import dotenv_values
 from .robot.proximity import DEFAULT_PROXIMITY_REFERENCE
 
 MAX_WHEEL_TARGET = 500
-DEFAULT_TRAFFIC_LIGHT_MIN_SIZE = 0.12
 ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
 
@@ -19,7 +18,6 @@ class Settings:
     base_speed: int = 40
     proximity_reference: int = DEFAULT_PROXIMITY_REFERENCE
     connection: str = "wireless"
-    traffic_light_min_size: float = DEFAULT_TRAFFIC_LIGHT_MIN_SIZE
 
     @classmethod
     def from_env(cls, connection: str | None = None):
@@ -48,11 +46,4 @@ class Settings:
             raise ValueError("SMARTDRIVE_PROXIMITY_REFERENCE deve ser um inteiro entre 1 e 32767.") from None
         if not 1 <= reference <= 32767:
             raise ValueError("SMARTDRIVE_PROXIMITY_REFERENCE deve estar entre 1 e 32767.")
-        size_error = "SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE deve ser um número maior que 0 e até 1."
-        try:
-            light_min_size = float(values.get("SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE", str(DEFAULT_TRAFFIC_LIGHT_MIN_SIZE)))
-        except (ValueError, TypeError):
-            raise ValueError(size_error) from None
-        if not 0 < light_min_size <= 1:
-            raise ValueError(size_error)
-        return cls(node, speed, reference, connection=connection, traffic_light_min_size=light_min_size)
+        return cls(node, speed, reference, connection=connection)

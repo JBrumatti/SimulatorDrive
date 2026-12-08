@@ -159,7 +159,6 @@ def session_status(
     stop_alert: dict | None,
     traffic_light_alert: dict | None = None,
     crossing_alert: dict | None = None,
-    traffic_light_blocked: bool = False,
     high_beam: dict | None = None,
 ) -> dict[str, object]:
     return {
@@ -172,7 +171,6 @@ def session_status(
         "captureId": capture_id,
         "stopAlert": stop_alert,
         "trafficLightAlert": traffic_light_alert,
-        "trafficLightBlocked": traffic_light_blocked,
         "crossingAlert": crossing_alert,
         "highBeam": high_beam or {"requested": False, "state": "off"},
     }

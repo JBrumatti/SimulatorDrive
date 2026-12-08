@@ -10,16 +10,6 @@ import type { TiltDrive } from "../hooks/useTiltDrive";
 import type { HighBeam, HornSound, ReceivedSensors, ReportPlayback, SessionStatus, TurnSignal } from "../services/protocol";
 import type { ReceivedVideo, VideoFailure } from "../services/webrtc";
 
-function showTrafficLightHold(status: SessionStatus): string | undefined {
-  if (!status.trafficLightBlocked) return;
-  if (status.robot.stopReason === "red-light") {
-    if (status.robot.phase === "stopping") return "A confirmar a paragem";
-    if (status.robot.phase === "unconfirmed") return "Paragem sem confirmação";
-    if (status.robot.phase === "idle") return "Paragem confirmada. A aguardar verde.";
-  }
-  return "A aguardar verde no semáforo da aproximação.";
-}
-
 const HIGH_BEAM_NOTICES = {
   unsupported: "Flash indisponível no telemóvel da Camera.",
   failed: "Não foi possível acender o flash da Camera.",
@@ -108,7 +98,6 @@ export function DriverMode({ tilt, sensors, video, videoFailure, reportPlayback,
               <AlertOverlay
                 stop={status.cameraConnected && status.cameraStreaming && status.stopAlert !== null}
                 trafficLight={status.cameraConnected && status.cameraStreaming ? status.trafficLightAlert : null}
-                trafficLightHold={showTrafficLightHold(status)}
                 crossingSign={status.cameraConnected && status.cameraStreaming && status.crossingAlert?.sign === true}
                 obstacle={status.robot.stopReason === "obstacle-detected"} />
               <ProximityPanel sensors={sensors} connected={status.robot.phase !== "unavailable" && status.robot.phase !== "unconfirmed"}

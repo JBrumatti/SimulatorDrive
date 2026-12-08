@@ -27,7 +27,6 @@ export interface SessionStatus {
   captureId: string | null;
   stopAlert: StopAlert | null;
   trafficLightAlert: TrafficLightAlert | null;
-  trafficLightBlocked: boolean;
   crossingAlert: CrossingAlert | null;
   highBeam?: HighBeam;
   armId?: string;
@@ -127,7 +126,6 @@ function isStatus(message: Record<string, unknown>): message is SessionStatus & 
     && (message.captureId == null || typeof message.captureId === "string")
     && (message.stopAlert == null || isStopAlert(message.stopAlert))
     && (message.trafficLightAlert == null || isTrafficLightAlert(message.trafficLightAlert))
-    && (message.trafficLightBlocked === undefined || typeof message.trafficLightBlocked === "boolean")
     && (message.crossingAlert == null || isCrossingAlert(message.crossingAlert))
     && (message.highBeam === undefined || isHighBeam(message.highBeam))
     && (message.armId === undefined || typeof message.armId === "string")
@@ -200,7 +198,7 @@ export function parseServerMessage(data: string): SessionStatus | SessionError |
     if (!isRecord(message)) return null;
     if (isSensors(message)) return message;
     if (isStatus(message)) return { ...message, captureId: message.captureId ?? null, stopAlert: message.stopAlert ?? null,
-      trafficLightAlert: message.trafficLightAlert ?? null, trafficLightBlocked: message.trafficLightBlocked ?? false,
+      trafficLightAlert: message.trafficLightAlert ?? null,
       crossingAlert: message.crossingAlert ?? null };
     if (message.type === "motion-ack"
       && typeof message.seq === "number" && Number.isSafeInteger(message.seq) && message.seq >= 0

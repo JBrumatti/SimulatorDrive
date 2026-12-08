@@ -195,7 +195,6 @@ Define `SMARTDRIVE_BENCH_LOG` se o registo de bancada estiver noutro caminho.
 | `SMARTDRIVE_TDM_NODE_ID` | Vazio | ID antigo, alternativa apenas para Wireless. Sem ambos os IDs Wireless, procurar no TDM. |
 | `SMARTDRIVE_THYMIO_BASE_SPEED` | `40` | Magnitude do alvo de cada roda em linha reta com o acelerador a 100%, entre 40 e 500. A seleção de ligação não altera este limite. |
 | `SMARTDRIVE_PROXIMITY_REFERENCE` | `5000` | Leitura bruta correspondente a 100% no painel de proximidade; inteiro de 1 a 32767. |
-| `SMARTDRIVE_TRAFFIC_LIGHT_MIN_SIZE` | `0.12` | Fração do lado curto do fotograma usada para a zona de travagem no vermelho. [Calibração na pista](reconhecimento.md#paragem-no-vermelho). |
 | `SMARTDRIVE_BENCH_LOG` | `certs/thymio-bancada.log` | Caminho do log lido pelo painel, se usares outro ficheiro. |
 
 O backend lê o ID e a velocidade a partir do `.env` da raiz do projeto. As variáveis definidas no terminal têm prioridade. O watchdog atual usa 300 ms definidos no código. Os tempos da rampa estão em `frontend/src/services/pedals.ts`; após alterá-los, recompila o frontend. Paragem por obstáculo, perda de foco, página oculta, leituras de direção expiradas e perda de ligação cancelam a rampa e as entradas; não retomam a aceleração anterior. Para voltar a conduzir é preciso um novo gesto num pedal; a confirmação de marcha volta a ser automática.

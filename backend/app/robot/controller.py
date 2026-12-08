@@ -84,13 +84,6 @@ class PhysicalController:
         logger.info("Obstáculo detetado: paragem automática com alvo máximo configurado.")
         return self.stop(self.owner, "obstacle-detected")
 
-    def stop_for_red_light(self, session) -> None:
-        if self.owner is not session or self.phase not in ("arming", "armed"):
-            return
-        targets = (self.targets, self._latest, self._inflight)
-        if any(pair is not None and sum(pair) > 0 for pair in targets):
-            self.stop(session, "red-light")
-
     def _clear_sensors(self):
         self.proximity.clear()
         if self.sensors_changed is not None:
@@ -165,9 +158,6 @@ class PhysicalController:
         if seq <= self._latest_seq or (self._latest_seq == -1 and seq != 0):
             return False
         if self.phase == "arming" and (throttle != 0 or steering != 0):
-            return False
-        if throttle > 0 and session.traffic_light_blocked:
-            self.stop(session, "red-light")
             return False
         self._latest_seq = seq
         self._deadline = now + self.WATCHDOG_SECONDS
